@@ -1,0 +1,900 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 71;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		A12500000000000000000002 /* ModeInteraction.swift in Sources */ = {isa = PBXBuildFile; fileRef = A12500000000000000000001 /* ModeInteraction.swift */; };
+		A21C00000000000000000002 /* AppIcon.icon in Resources */ = {isa = PBXBuildFile; fileRef = A21C00000000000000000001 /* AppIcon.icon */; };
+		A21C00000000000000000003 /* AppIcon.icon in Resources */ = {isa = PBXBuildFile; fileRef = A21C00000000000000000001 /* AppIcon.icon */; };
+		E7A91C20D4B64F8A9C11A001 /* WeatherModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = C99F757272F3F3C1337D2F80 /* WeatherModel.swift */; };
+		E7A91C20D4B64F8A9C11A002 /* WeatherService.swift in Sources */ = {isa = PBXBuildFile; fileRef = B5F9814A58F5FF8DE79D21DF /* WeatherService.swift */; };
+		06F20A502795F5DF56C4F104 /* WeatherService.swift in Sources */ = {isa = PBXBuildFile; fileRef = B5F9814A58F5FF8DE79D21DF /* WeatherService.swift */; };
+		3E27C559030A52CB17F65DAB /* WatchFocusSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = 30E3CD0B0319C5642DA093E9 /* WatchFocusSync.swift */; };
+		455D92DF24BFB9F895408869 /* ModeCalWidget.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = 704882EC2FCA2A4C447EF86E /* ModeCalWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		4937801316DDCB85250D9EFD /* ModeCalApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9524134B4B80FE15A73DADE6 /* ModeCalApp.swift */; };
+		58610CA1D12805EC9E8CCCCD /* ModeCal.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = 70D20EB0B956A2BB43CD2380 /* ModeCal.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		65A3AAC2BB91BEECC87CFF31 /* WeatherModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = C99F757272F3F3C1337D2F80 /* WeatherModel.swift */; };
+		6A1D700D5174FC727BD7D974 /* FocusSyncPayload.swift in Sources */ = {isa = PBXBuildFile; fileRef = C281EA2AD4318DBBC4942B68 /* FocusSyncPayload.swift */; };
+		6F381282B2E6FB3B241C5C73 /* Settings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 91B0C263E7F578CAA54EF22C /* Settings.swift */; };
+		72D2638200E7A40D36B90814 /* CalendarModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 58DE85F8F8AF41F4F3F26BE5 /* CalendarModel.swift */; };
+		A1B20100C0DE0000A6E0DA12 /* Agenda.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B20100C0DE0000A6E0DA01 /* Agenda.swift */; };
+		A1B20100C0DE0000A6E0DA11 /* Agenda.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B20100C0DE0000A6E0DA01 /* Agenda.swift */; };
+		A1B20100C0DE0000A6E0DA13 /* Agenda.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B20100C0DE0000A6E0DA01 /* Agenda.swift */; };
+		A1B20100C0DE0000A6E0DB21 /* AgendaView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B20100C0DE0000A6E0DB02 /* AgendaView.swift */; };
+		7447651E6D33D42D3BEF5ECB /* CalendarStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00D15A3F34790579BBEC2940 /* CalendarStore.swift */; };
+		7841F447FCBE8B0B6FFDEE8D /* Settings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 91B0C263E7F578CAA54EF22C /* Settings.swift */; };
+		808F4926DCFFFDF5AE7C336B /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A84F6F974AA52886B48B001E /* ContentView.swift */; };
+		877B29291D98471B3E4CE568 /* FocusSyncPayload.swift in Sources */ = {isa = PBXBuildFile; fileRef = C281EA2AD4318DBBC4942B68 /* FocusSyncPayload.swift */; };
+		8B310D80D2CF767D6569E426 /* PhoneFocusSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6A624BE9FB40F16E0AE3ED90 /* PhoneFocusSync.swift */; };
+		AA1100000000000000000001 /* CalendarStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00D15A3F34790579BBEC2940 /* CalendarStore.swift */; };
+		B40324AEF80003B71BDF24CB /* CalendarIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9425B3911670057C7F258BC2 /* CalendarIntents.swift */; };
+		B8D0E1C02A7BEBAC085BF552 /* TimelineView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CBFE83566C6ECD1208472165 /* TimelineView.swift */; };
+		B9AA2AAB40DC4D7A7B61F239 /* WeatherModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = C99F757272F3F3C1337D2F80 /* WeatherModel.swift */; };
+		BABC037AD7E375A629DCA7D8 /* CalendarStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00D15A3F34790579BBEC2940 /* CalendarStore.swift */; };
+		BC4D73CFA2D66AD67E631749 /* CalendarModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 58DE85F8F8AF41F4F3F26BE5 /* CalendarModel.swift */; };
+		C074318D70F42002D7225B3E /* TimelineView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CBFE83566C6ECD1208472165 /* TimelineView.swift */; };
+		C8BBF4C0548209EAB8045623 /* CalendarController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 60AEB346F8A71039F63DCF5C /* CalendarController.swift */; };
+		C8CE1EB19695C0284E14F8F6 /* CalendarModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 58DE85F8F8AF41F4F3F26BE5 /* CalendarModel.swift */; };
+		CDFDBAB9E28E4E17818D0710 /* ModeCalPhoneApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5835E162AAD069F5E1E8BA9D /* ModeCalPhoneApp.swift */; };
+		D0EB77F430B4B7FC00B71A24 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = D0EB77F330B4B7FC00B71A24 /* Assets.xcassets */; };
+		D0EB77F630B4B81400B71A24 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = D0EB77F530B4B81400B71A24 /* Assets.xcassets */; };
+		D5D878AF4BD11ADA00B244EF /* Settings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 91B0C263E7F578CAA54EF22C /* Settings.swift */; };
+		DF2559BA0DF2137FDF148065 /* CalendarIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9425B3911670057C7F258BC2 /* CalendarIntents.swift */; };
+		E24C2701721C2CA1184E5B5A /* CalendarIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9425B3911670057C7F258BC2 /* CalendarIntents.swift */; };
+		E62AE44EAD751568F0452640 /* ModeCalWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 358688EC8051D8737EC64CDA /* ModeCalWidget.swift */; };
+		EA0F9341C4BB7799D8C8E8E6 /* WeatherService.swift in Sources */ = {isa = PBXBuildFile; fileRef = B5F9814A58F5FF8DE79D21DF /* WeatherService.swift */; };
+		F2DB701EABB5A5E1769E50BE /* FocusSyncPayload.swift in Sources */ = {isa = PBXBuildFile; fileRef = C281EA2AD4318DBBC4942B68 /* FocusSyncPayload.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		61485D68E385243355B8F875 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 98F54143AB4E86B28C3AFEE0 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 524CD3CF75A9C22C96277719;
+			remoteInfo = ModeCal;
+		};
+		CEEDC71481A3045D0CFE33E5 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 98F54143AB4E86B28C3AFEE0 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 8C6E62D1CB1A5731ACE338DC;
+			remoteInfo = ModeCalWidget;
+		};
+		D0EB77EF30B4AB6A00B71A24 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 98F54143AB4E86B28C3AFEE0 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 99EB7AEB72E95B2C74EE5699;
+			remoteInfo = ModeCalPhone;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		3B9315D0FEB0B3211D12D4C7 /* Embed Watch Content */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "$(CONTENTS_FOLDER_PATH)/Watch";
+			dstSubfolderSpec = 16;
+			files = (
+				58610CA1D12805EC9E8CCCCD /* ModeCal.app in Embed Watch Content */,
+			);
+			name = "Embed Watch Content";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		CFFF27C96089B93150F3553B /* Embed App Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				455D92DF24BFB9F895408869 /* ModeCalWidget.appex in Embed App Extensions */,
+			);
+			name = "Embed App Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXFileReference section */
+		A12500000000000000000001 /* ModeInteraction.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModeInteraction.swift; sourceTree = "<group>"; };
+		A21C00000000000000000001 /* AppIcon.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; path = Assets/AppIcon.icon; sourceTree = SOURCE_ROOT; };
+		00D15A3F34790579BBEC2940 /* CalendarStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CalendarStore.swift; sourceTree = "<group>"; };
+		1A97E9E7F9AF2B83CA371A7B /* Widget-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "Widget-Info.plist"; sourceTree = "<group>"; };
+		2753FF1BC6698ADCA7FC08F8 /* ModeCal-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "ModeCal-Info.plist"; sourceTree = "<group>"; };
+		30E3CD0B0319C5642DA093E9 /* WatchFocusSync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchFocusSync.swift; sourceTree = "<group>"; };
+		358688EC8051D8737EC64CDA /* ModeCalWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModeCalWidget.swift; sourceTree = "<group>"; };
+		4107C4FC219F475F93BCB96A /* ModeCalPhone.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = ModeCalPhone.entitlements; sourceTree = "<group>"; };
+		49E3BA4A904CD5F08227F1B9 /* ModeCal.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = ModeCal.entitlements; sourceTree = "<group>"; };
+		5835E162AAD069F5E1E8BA9D /* ModeCalPhoneApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModeCalPhoneApp.swift; sourceTree = "<group>"; };
+		58DE85F8F8AF41F4F3F26BE5 /* CalendarModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CalendarModel.swift; sourceTree = "<group>"; };
+		A1B20100C0DE0000A6E0DA01 /* Agenda.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Agenda.swift; sourceTree = "<group>"; };
+		A1B20100C0DE0000A6E0DB02 /* AgendaView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgendaView.swift; sourceTree = "<group>"; };
+		60AEB346F8A71039F63DCF5C /* CalendarController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CalendarController.swift; sourceTree = "<group>"; };
+		6A624BE9FB40F16E0AE3ED90 /* PhoneFocusSync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneFocusSync.swift; sourceTree = "<group>"; };
+		704882EC2FCA2A4C447EF86E /* ModeCalWidget.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = ModeCalWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		70595952A4891A341CB2C250 /* ModeCalWidget.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = ModeCalWidget.entitlements; sourceTree = "<group>"; };
+		70D20EB0B956A2BB43CD2380 /* ModeCal.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = ModeCal.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		91B0C263E7F578CAA54EF22C /* Settings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Settings.swift; sourceTree = "<group>"; };
+		9425B3911670057C7F258BC2 /* CalendarIntents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CalendarIntents.swift; sourceTree = "<group>"; };
+		9524134B4B80FE15A73DADE6 /* ModeCalApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModeCalApp.swift; sourceTree = "<group>"; };
+		A67990CB9EF03D2F8D758656 /* ModeCalPhone.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = ModeCalPhone.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		A84F6F974AA52886B48B001E /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
+		B5F9814A58F5FF8DE79D21DF /* WeatherService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WeatherService.swift; sourceTree = "<group>"; };
+		C281EA2AD4318DBBC4942B68 /* FocusSyncPayload.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FocusSyncPayload.swift; sourceTree = "<group>"; };
+		C99F757272F3F3C1337D2F80 /* WeatherModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WeatherModel.swift; sourceTree = "<group>"; };
+		CBFE83566C6ECD1208472165 /* TimelineView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimelineView.swift; sourceTree = "<group>"; };
+		D0EB77E830B4AADA00B71A24 /* ModeCalPhoneUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = ModeCalPhoneUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		D0EB77F330B4B7FC00B71A24 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		D0EB77F530B4B81400B71A24 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		DF36032DDC364FBD22AC0E8F /* Phone-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "Phone-Info.plist"; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedRootGroup section */
+		D0EB77E930B4AADA00B71A24 /* ModeCalPhoneUITests */ = {isa = PBXFileSystemSynchronizedRootGroup; explicitFileTypes = {}; explicitFolders = (); path = ModeCalPhoneUITests; sourceTree = "<group>"; };
+/* End PBXFileSystemSynchronizedRootGroup section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		0AAFD1E05C55471FA48A3E2E /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		16E2AE156726A39E0A7A5CC9 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		D0EB77E530B4AADA00B71A24 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		D818E6AF39A663D551ADECF4 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		00BA1E5B7EB2B0F853DAF4BD /* Shared */ = {
+			isa = PBXGroup;
+			children = (
+				A12500000000000000000001 /* ModeInteraction.swift */,
+				58DE85F8F8AF41F4F3F26BE5 /* CalendarModel.swift */,
+				A1B20100C0DE0000A6E0DA01 /* Agenda.swift */,
+				00D15A3F34790579BBEC2940 /* CalendarStore.swift */,
+				CBFE83566C6ECD1208472165 /* TimelineView.swift */,
+				91B0C263E7F578CAA54EF22C /* Settings.swift */,
+				C99F757272F3F3C1337D2F80 /* WeatherModel.swift */,
+				B5F9814A58F5FF8DE79D21DF /* WeatherService.swift */,
+				9425B3911670057C7F258BC2 /* CalendarIntents.swift */,
+				C281EA2AD4318DBBC4942B68 /* FocusSyncPayload.swift */,
+			);
+			path = Shared;
+			sourceTree = "<group>";
+		};
+		22B27AB75D573E94FD9A1DFB /* ModeCalPhone */ = {
+			isa = PBXGroup;
+			children = (
+				D0EB77F330B4B7FC00B71A24 /* Assets.xcassets */,
+				6A624BE9FB40F16E0AE3ED90 /* PhoneFocusSync.swift */,
+				5835E162AAD069F5E1E8BA9D /* ModeCalPhoneApp.swift */,
+			);
+			path = ModeCalPhone;
+			sourceTree = "<group>";
+		};
+		39EF93D9DA094A3BD192340C /* ModeCal */ = {
+			isa = PBXGroup;
+			children = (
+				D0EB77F530B4B81400B71A24 /* Assets.xcassets */,
+				60AEB346F8A71039F63DCF5C /* CalendarController.swift */,
+				A1B20100C0DE0000A6E0DB02 /* AgendaView.swift */,
+				A84F6F974AA52886B48B001E /* ContentView.swift */,
+				9524134B4B80FE15A73DADE6 /* ModeCalApp.swift */,
+				30E3CD0B0319C5642DA093E9 /* WatchFocusSync.swift */,
+			);
+			path = ModeCal;
+			sourceTree = "<group>";
+		};
+		74366BEDC01ABEB6E383D470 /* Config */ = {
+			isa = PBXGroup;
+			children = (
+				2753FF1BC6698ADCA7FC08F8 /* ModeCal-Info.plist */,
+				49E3BA4A904CD5F08227F1B9 /* ModeCal.entitlements */,
+				70595952A4891A341CB2C250 /* ModeCalWidget.entitlements */,
+				1A97E9E7F9AF2B83CA371A7B /* Widget-Info.plist */,
+				DF36032DDC364FBD22AC0E8F /* Phone-Info.plist */,
+				4107C4FC219F475F93BCB96A /* ModeCalPhone.entitlements */,
+			);
+			path = Config;
+			sourceTree = "<group>";
+		};
+		9A52D061EC46CE1A4FFAEA51 /* ModeCalWidget */ = {
+			isa = PBXGroup;
+			children = (
+				358688EC8051D8737EC64CDA /* ModeCalWidget.swift */,
+			);
+			path = ModeCalWidget;
+			sourceTree = "<group>";
+		};
+		B28B7AF69320201D1CF206EB = {
+			isa = PBXGroup;
+			children = (
+				A21C00000000000000000001 /* AppIcon.icon */,
+				39EF93D9DA094A3BD192340C /* ModeCal */,
+				22B27AB75D573E94FD9A1DFB /* ModeCalPhone */,
+				00BA1E5B7EB2B0F853DAF4BD /* Shared */,
+				9A52D061EC46CE1A4FFAEA51 /* ModeCalWidget */,
+				74366BEDC01ABEB6E383D470 /* Config */,
+				D0EB77E930B4AADA00B71A24 /* ModeCalPhoneUITests */,
+				FBDC4F23F93125BBEEAE800C /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		FBDC4F23F93125BBEEAE800C /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				70D20EB0B956A2BB43CD2380 /* ModeCal.app */,
+				704882EC2FCA2A4C447EF86E /* ModeCalWidget.appex */,
+				A67990CB9EF03D2F8D758656 /* ModeCalPhone.app */,
+				D0EB77E830B4AADA00B71A24 /* ModeCalPhoneUITests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		524CD3CF75A9C22C96277719 /* ModeCal */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 215F397D7E7A8867E0EA6ECC /* Build configuration list for PBXNativeTarget "ModeCal" */;
+			buildPhases = (
+				5D6CC5E7D8C33930613CDED3 /* Sources */,
+				0AAFD1E05C55471FA48A3E2E /* Frameworks */,
+				9142B2F61A5B70FFA7FBA5CC /* Resources */,
+				CFFF27C96089B93150F3553B /* Embed App Extensions */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				DE58E2B17C19600779694943 /* PBXTargetDependency */,
+			);
+			name = ModeCal;
+			productName = ModeCal;
+			productReference = 70D20EB0B956A2BB43CD2380 /* ModeCal.app */;
+			productType = "com.apple.product-type.application";
+		};
+		8C6E62D1CB1A5731ACE338DC /* ModeCalWidget */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = EF6FD168B9C3C90307570776 /* Build configuration list for PBXNativeTarget "ModeCalWidget" */;
+			buildPhases = (
+				186B096C247F17276567D038 /* Sources */,
+				D818E6AF39A663D551ADECF4 /* Frameworks */,
+				C7C1D1ED2EB37B266D0AB9C5 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = ModeCalWidget;
+			productName = ModeCalWidget;
+			productReference = 704882EC2FCA2A4C447EF86E /* ModeCalWidget.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+		99EB7AEB72E95B2C74EE5699 /* ModeCalPhone */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 5547DA9EB83F6D7A83B0AA60 /* Build configuration list for PBXNativeTarget "ModeCalPhone" */;
+			buildPhases = (
+				00E68D7A3F08BB17622F43C3 /* Sources */,
+				16E2AE156726A39E0A7A5CC9 /* Frameworks */,
+				612A11CC149C49CEA0F64BC0 /* Resources */,
+				3B9315D0FEB0B3211D12D4C7 /* Embed Watch Content */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				C2832EF26BC235D4CA06269A /* PBXTargetDependency */,
+			);
+			name = ModeCalPhone;
+			productName = ModeCalPhone;
+			productReference = A67990CB9EF03D2F8D758656 /* ModeCalPhone.app */;
+			productType = "com.apple.product-type.application";
+		};
+		D0EB77E730B4AADA00B71A24 /* ModeCalPhoneUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = D0EB77EE30B4AADA00B71A24 /* Build configuration list for PBXNativeTarget "ModeCalPhoneUITests" */;
+			buildPhases = (
+				D0EB77E430B4AADA00B71A24 /* Sources */,
+				D0EB77E530B4AADA00B71A24 /* Frameworks */,
+				D0EB77E630B4AADA00B71A24 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				D0EB77F030B4AB6A00B71A24 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				D0EB77E930B4AADA00B71A24 /* ModeCalPhoneUITests */,
+			);
+			name = ModeCalPhoneUITests;
+			packageProductDependencies = (
+			);
+			productName = ModeCalPhoneUITests;
+			productReference = D0EB77E830B4AADA00B71A24 /* ModeCalPhoneUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		98F54143AB4E86B28C3AFEE0 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastSwiftUpdateCheck = 2720;
+				LastUpgradeCheck = 2720;
+				TargetAttributes = {
+					524CD3CF75A9C22C96277719 = {
+						CreatedOnToolsVersion = 27.2;
+						ProvisioningStyle = Automatic;
+						SystemCapabilities = {
+							com.apple.ApplicationGroups.iOS = {
+								enabled = 1;
+							};
+						};
+					};
+					8C6E62D1CB1A5731ACE338DC = {
+						CreatedOnToolsVersion = 27.2;
+						ProvisioningStyle = Automatic;
+						SystemCapabilities = {
+							com.apple.ApplicationGroups.iOS = {
+								enabled = 1;
+							};
+						};
+					};
+					99EB7AEB72E95B2C74EE5699 = {
+						CreatedOnToolsVersion = 27.2;
+						ProvisioningStyle = Automatic;
+						SystemCapabilities = {
+							com.apple.ApplicationGroups.iOS = {
+								enabled = 1;
+							};
+						};
+					};
+					D0EB77E730B4AADA00B71A24 = {
+						CreatedOnToolsVersion = 27.2;
+						TestTargetID = 99EB7AEB72E95B2C74EE5699;
+					};
+				};
+			};
+			buildConfigurationList = 614471660AA131A99883C67C /* Build configuration list for PBXProject "ModeCal" */;
+			compatibilityVersion = "Xcode 16.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = B28B7AF69320201D1CF206EB;
+			productRefGroup = FBDC4F23F93125BBEEAE800C /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				524CD3CF75A9C22C96277719 /* ModeCal */,
+				8C6E62D1CB1A5731ACE338DC /* ModeCalWidget */,
+				99EB7AEB72E95B2C74EE5699 /* ModeCalPhone */,
+				D0EB77E730B4AADA00B71A24 /* ModeCalPhoneUITests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		612A11CC149C49CEA0F64BC0 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A21C00000000000000000003 /* AppIcon.icon in Resources */,
+				D0EB77F430B4B7FC00B71A24 /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		9142B2F61A5B70FFA7FBA5CC /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A21C00000000000000000002 /* AppIcon.icon in Resources */,
+				D0EB77F630B4B81400B71A24 /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C7C1D1ED2EB37B266D0AB9C5 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		D0EB77E630B4AADA00B71A24 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		00E68D7A3F08BB17622F43C3 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				8B310D80D2CF767D6569E426 /* PhoneFocusSync.swift in Sources */,
+				AA1100000000000000000001 /* CalendarStore.swift in Sources */,
+				CDFDBAB9E28E4E17818D0710 /* ModeCalPhoneApp.swift in Sources */,
+				BC4D73CFA2D66AD67E631749 /* CalendarModel.swift in Sources */,
+				A1B20100C0DE0000A6E0DA11 /* Agenda.swift in Sources */,
+				6A1D700D5174FC727BD7D974 /* FocusSyncPayload.swift in Sources */,
+				7841F447FCBE8B0B6FFDEE8D /* Settings.swift in Sources */,
+				B40324AEF80003B71BDF24CB /* CalendarIntents.swift in Sources */,
+				E7A91C20D4B64F8A9C11A001 /* WeatherModel.swift in Sources */,
+				E7A91C20D4B64F8A9C11A002 /* WeatherService.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		186B096C247F17276567D038 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				72D2638200E7A40D36B90814 /* CalendarModel.swift in Sources */,
+				A1B20100C0DE0000A6E0DA12 /* Agenda.swift in Sources */,
+				7447651E6D33D42D3BEF5ECB /* CalendarStore.swift in Sources */,
+				C074318D70F42002D7225B3E /* TimelineView.swift in Sources */,
+				E62AE44EAD751568F0452640 /* ModeCalWidget.swift in Sources */,
+				6F381282B2E6FB3B241C5C73 /* Settings.swift in Sources */,
+				B9AA2AAB40DC4D7A7B61F239 /* WeatherModel.swift in Sources */,
+				EA0F9341C4BB7799D8C8E8E6 /* WeatherService.swift in Sources */,
+				E24C2701721C2CA1184E5B5A /* CalendarIntents.swift in Sources */,
+				F2DB701EABB5A5E1769E50BE /* FocusSyncPayload.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		5D6CC5E7D8C33930613CDED3 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A12500000000000000000002 /* ModeInteraction.swift in Sources */,
+				C8BBF4C0548209EAB8045623 /* CalendarController.swift in Sources */,
+				808F4926DCFFFDF5AE7C336B /* ContentView.swift in Sources */,
+				4937801316DDCB85250D9EFD /* ModeCalApp.swift in Sources */,
+				C8CE1EB19695C0284E14F8F6 /* CalendarModel.swift in Sources */,
+				A1B20100C0DE0000A6E0DA13 /* Agenda.swift in Sources */,
+				A1B20100C0DE0000A6E0DB21 /* AgendaView.swift in Sources */,
+				BABC037AD7E375A629DCA7D8 /* CalendarStore.swift in Sources */,
+				B8D0E1C02A7BEBAC085BF552 /* TimelineView.swift in Sources */,
+				D5D878AF4BD11ADA00B244EF /* Settings.swift in Sources */,
+				65A3AAC2BB91BEECC87CFF31 /* WeatherModel.swift in Sources */,
+				06F20A502795F5DF56C4F104 /* WeatherService.swift in Sources */,
+				DF2559BA0DF2137FDF148065 /* CalendarIntents.swift in Sources */,
+				877B29291D98471B3E4CE568 /* FocusSyncPayload.swift in Sources */,
+				3E27C559030A52CB17F65DAB /* WatchFocusSync.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		D0EB77E430B4AADA00B71A24 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		C2832EF26BC235D4CA06269A /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 524CD3CF75A9C22C96277719 /* ModeCal */;
+			targetProxy = 61485D68E385243355B8F875 /* PBXContainerItemProxy */;
+		};
+		D0EB77F030B4AB6A00B71A24 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 99EB7AEB72E95B2C74EE5699 /* ModeCalPhone */;
+			targetProxy = D0EB77EF30B4AB6A00B71A24 /* PBXContainerItemProxy */;
+		};
+		DE58E2B17C19600779694943 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 8C6E62D1CB1A5731ACE338DC /* ModeCalWidget */;
+			targetProxy = CEEDC71481A3045D0CFE33E5 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		3B54AC630F8673FFC9FF9780 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = Config/ModeCal.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				DEVELOPMENT_TEAM = "";
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = "Config/ModeCal-Info.plist";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.mikeyacobian.modecal.codex;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				TARGETED_DEVICE_FAMILY = 4;
+			};
+			name = Debug;
+		};
+		5445BA33A72027902EF42F53 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = Config/ModeCal.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				DEVELOPMENT_TEAM = "";
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = "Config/ModeCal-Info.plist";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.mikeyacobian.modecal.codex;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				TARGETED_DEVICE_FAMILY = 4;
+			};
+			name = Release;
+		};
+		6FA5BDEA857651C7A4272E20 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = Config/ModeCalWidget.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				DEVELOPMENT_TEAM = "";
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = "Config/Widget-Info.plist";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.mikeyacobian.modecal.codex.widget;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				TARGETED_DEVICE_FAMILY = 4;
+			};
+			name = Debug;
+		};
+		95126388EE2677EABF3CF99B /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				SDKROOT = watchos;
+				SUPPORTED_PLATFORMS = "watchos watchsimulator";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_STRICT_CONCURRENCY = complete;
+				SWIFT_VERSION = 6.0;
+				WATCHOS_DEPLOYMENT_TARGET = 10.0;
+			};
+			name = Release;
+		};
+		9E232BE73FECBBF8659C79E7 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				SDKROOT = watchos;
+				SUPPORTED_PLATFORMS = "watchos watchsimulator";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_STRICT_CONCURRENCY = complete;
+				SWIFT_VERSION = 6.0;
+				WATCHOS_DEPLOYMENT_TARGET = 10.0;
+			};
+			name = Debug;
+		};
+		AD0149241D8CC3521ACCED76 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = Config/ModeCalPhone.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = "";
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = "Config/Phone-Info.plist";
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.mikeyacobian.modecal;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = NO;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+		AD83A2D54D6F79FD67F3AA12 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = Config/ModeCalWidget.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				DEVELOPMENT_TEAM = "";
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = "Config/Widget-Info.plist";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.mikeyacobian.modecal.codex.widget;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				TARGETED_DEVICE_FAMILY = 4;
+			};
+			name = Release;
+		};
+		CE3C90DBD6E274793ACAA8E2 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = Config/ModeCalPhone.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = "";
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = "Config/Phone-Info.plist";
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.mikeyacobian.modecal;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = NO;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		D0EB77EC30B4AADA00B71A24 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGN_STYLE = Automatic;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"DEBUG=1",
+					"$(inherited)",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 27.2;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				MACOSX_DEPLOYMENT_TARGET = 27.2;
+				MARKETING_VERSION = 1.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.mikeyacobian.modecal.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				STRING_CATALOG_GENERATE_SYMBOLS = NO;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = ModeCalPhone;
+				XROS_DEPLOYMENT_TARGET = 27.2;
+			};
+			name = Debug;
+		};
+		D0EB77ED30B4AADA00B71A24 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGN_STYLE = Automatic;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 27.2;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				MACOSX_DEPLOYMENT_TARGET = 27.2;
+				MARKETING_VERSION = 1.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.mikeyacobian.modecal.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				STRING_CATALOG_GENERATE_SYMBOLS = NO;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = ModeCalPhone;
+				XROS_DEPLOYMENT_TARGET = 27.2;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		215F397D7E7A8867E0EA6ECC /* Build configuration list for PBXNativeTarget "ModeCal" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				3B54AC630F8673FFC9FF9780 /* Debug */,
+				5445BA33A72027902EF42F53 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		5547DA9EB83F6D7A83B0AA60 /* Build configuration list for PBXNativeTarget "ModeCalPhone" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				CE3C90DBD6E274793ACAA8E2 /* Debug */,
+				AD0149241D8CC3521ACCED76 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		614471660AA131A99883C67C /* Build configuration list for PBXProject "ModeCal" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				9E232BE73FECBBF8659C79E7 /* Debug */,
+				95126388EE2677EABF3CF99B /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		D0EB77EE30B4AADA00B71A24 /* Build configuration list for PBXNativeTarget "ModeCalPhoneUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				D0EB77EC30B4AADA00B71A24 /* Debug */,
+				D0EB77ED30B4AADA00B71A24 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		EF6FD168B9C3C90307570776 /* Build configuration list for PBXNativeTarget "ModeCalWidget" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				6FA5BDEA857651C7A4272E20 /* Debug */,
+				AD83A2D54D6F79FD67F3AA12 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 98F54143AB4E86B28C3AFEE0 /* Project object */;
+}

@@ -1,0 +1,161 @@
+{
+  "fill": {
+    "solid": "srgb:0.03922,0.03922,0.04706,1.00000"
+  },
+  "groups": [
+    {
+      "name": "White now line",
+      "layers": [
+        {
+          "name": "Now",
+          "image-name": "Now.svg",
+          "glass": false,
+          "position-specializations": [
+            {
+              "idiom": "watchOS",
+              "value": {
+                "scale": 1.0625,
+                "translation-in-points": [
+                  0,
+                  0
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "lighting": "individual",
+      "specular": false,
+      "specular-highlight-placement": "none",
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0
+      },
+      "translucency": {
+        "enabled": false,
+        "value": 0
+      },
+      "refractivity": {
+        "enabled": false,
+        "strength": 0,
+        "depth": 0
+      }
+    },
+    {
+      "name": "Vector timeline bars",
+      "layers": [
+        {
+          "name": "Cyan",
+          "image-name": "Cyan.svg",
+          "glass": false,
+          "position-specializations": [
+            {
+              "idiom": "watchOS",
+              "value": {
+                "scale": 1.0625,
+                "translation-in-points": [
+                  0,
+                  0
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Pink",
+          "image-name": "Pink.svg",
+          "glass": false,
+          "position-specializations": [
+            {
+              "idiom": "watchOS",
+              "value": {
+                "scale": 1.0625,
+                "translation-in-points": [
+                  0,
+                  0
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Lime",
+          "image-name": "Lime.svg",
+          "glass": false,
+          "position-specializations": [
+            {
+              "idiom": "watchOS",
+              "value": {
+                "scale": 1.0625,
+                "translation-in-points": [
+                  0,
+                  0
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "lighting": "individual",
+      "specular": false,
+      "specular-highlight-placement": "none",
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0
+      },
+      "translucency": {
+        "enabled": false,
+        "value": 0
+      },
+      "refractivity": {
+        "enabled": false,
+        "strength": 0,
+        "depth": 0
+      }
+    },
+    {
+      "name": "Lifted dark background",
+      "layers": [
+        {
+          "name": "Background",
+          "image-name": "Background.svg",
+          "glass": false,
+          "position-specializations": [
+            {
+              "idiom": "watchOS",
+              "value": {
+                "scale": 1.0625,
+                "translation-in-points": [
+                  0,
+                  0
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "lighting": "individual",
+      "specular": false,
+      "specular-highlight-placement": "none",
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0
+      },
+      "translucency": {
+        "enabled": false,
+        "value": 0
+      },
+      "refractivity": {
+        "enabled": false,
+        "strength": 0,
+        "depth": 0
+      }
+    }
+  ],
+  "supported-platforms": {
+    "circles": [
+      "watchOS"
+    ],
+    "squares": "shared"
+  }
+}

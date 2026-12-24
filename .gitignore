@@ -1,0 +1,40 @@
+# macOS
+.DS_Store
+._*
+.Spotlight-V100
+.Trashes
+
+# Xcode
+xcuserdata/
+*.xcuserstate
+*.xcscmblueprint
+*.xccheckout
+DerivedData/
+build/
+.build/
+*.moved-aside
+*.hmap
+*.ipa
+*.dSYM
+*.dSYM.zip
+*.xcarchive
+
+# Swift Package Manager
+.swiftpm/
+Packages/
+
+# Signing and secrets (never commit)
+*.mobileprovision
+*.provisionprofile
+*.p12
+*.cer
+*.pem
+*.p8
+*.key
+.env
+.env.*
+
+# Logs and scratch
+*.log
+tmp/
+screenshots/

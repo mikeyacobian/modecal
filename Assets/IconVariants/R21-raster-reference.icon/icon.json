@@ -1,0 +1,51 @@
+{
+  "fill": {
+    "solid": "srgb:0.00000,0.00000,0.00000,1.00000"
+  },
+  "groups": [
+    {
+      "name": "Neon bars",
+      "layers": [
+        {
+          "name": "Original artwork",
+          "image-name": "NeonBars.png",
+          "glass": false,
+          "position-specializations": [
+            {
+              "idiom": "watchOS",
+              "value": {
+                "scale": 1.0625,
+                "translation-in-points": [
+                  0,
+                  0
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "specular": false,
+      "specular-highlight-placement": "none",
+      "lighting": "individual",
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0
+      },
+      "translucency": {
+        "enabled": false,
+        "value": 0
+      },
+      "refractivity": {
+        "enabled": false,
+        "strength": 0,
+        "depth": 0
+      }
+    }
+  ],
+  "supported-platforms": {
+    "circles": [
+      "watchOS"
+    ],
+    "squares": "shared"
+  }
+}

@@ -1,0 +1,181 @@
+{
+  "canvas": 1024,
+  "shapes": [
+    {
+      "name": "Cyan",
+      "rect": [
+        199,
+        295,
+        295,
+        114
+      ],
+      "color": "#00D0F8"
+    },
+    {
+      "name": "Pink",
+      "rect": [
+        343,
+        455,
+        483,
+        114
+      ],
+      "color": "#F80070"
+    },
+    {
+      "name": "Lime",
+      "rect": [
+        248,
+        615,
+        354,
+        114
+      ],
+      "color": "#98F800"
+    },
+    {
+      "name": "Now",
+      "rect": [
+        507,
+        244,
+        10,
+        536
+      ],
+      "color": "#F5F5F7"
+    }
+  ],
+  "geometry_options": {
+    "current-thin": {
+      "description": "Unchanged Round 22 flat reference: 71px bars, 51px gaps",
+      "rects": {
+        "Cyan": [
+          199,
+          348,
+          295,
+          71
+        ],
+        "Pink": [
+          343,
+          470,
+          483,
+          71
+        ],
+        "Lime": [
+          248,
+          592,
+          354,
+          71
+        ],
+        "Now": [
+          507,
+          274,
+          10,
+          476
+        ]
+      }
+    },
+    "thick-a": {
+      "description": "Round 23 first-pass live reference: 114px neon bars (1.606x), 46px gaps, centered at y=512"
+    },
+    "thick-b": {
+      "description": "Round 23 retained neon reference: 128px bars (1.803x), 46px gaps, centered at y=512",
+      "rects": {
+        "Cyan": [
+          199,
+          274,
+          295,
+          128
+        ],
+        "Pink": [
+          343,
+          448,
+          483,
+          128
+        ],
+        "Lime": [
+          248,
+          622,
+          354,
+          128
+        ],
+        "Now": [
+          507,
+          244,
+          10,
+          536
+        ]
+      }
+    },
+    "chunky-apple": {
+      "description": "R23 follow-up live: 136px bars, even 46px gaps, centered stack, 28px white tick",
+      "rects": {
+        "Cyan": [
+          199,
+          262,
+          295,
+          136
+        ],
+        "Pink": [
+          343,
+          444,
+          483,
+          136
+        ],
+        "Lime": [
+          248,
+          626,
+          354,
+          136
+        ],
+        "Now": [
+          498,
+          232,
+          28,
+          560
+        ]
+      }
+    }
+  },
+  "variants": {
+    "flat": {
+      "top": "#1C1C1E",
+      "bottom": "#0A0A0C",
+      "glass": false,
+      "geometry": "chunky-apple",
+      "colors": {
+        "Cyan": "#0091FF",
+        "Pink": "#FF375F",
+        "Lime": "#A6FF00",
+        "Now": "#F5F5F7"
+      }
+    },
+    "flat-current-thin": {
+      "top": "#1C1C1E",
+      "bottom": "#0A0A0C",
+      "glass": false,
+      "geometry": "current-thin"
+    },
+    "flat-thick-a": {
+      "top": "#1C1C1E",
+      "bottom": "#0A0A0C",
+      "glass": false,
+      "geometry": "thick-a"
+    },
+    "flat-thick-b": {
+      "top": "#1C1C1E",
+      "bottom": "#0A0A0C",
+      "glass": false,
+      "geometry": "thick-b"
+    },
+    "glass": {
+      "top": "#1C1C1E",
+      "bottom": "#0A0A0C",
+      "glass": true,
+      "geometry": "current-thin"
+    },
+    "charcoal": {
+      "top": "#262628",
+      "bottom": "#121214",
+      "glass": false,
+      "geometry": "current-thin"
+    }
+  }
+}
