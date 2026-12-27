@@ -524,6 +524,7 @@ struct TimelineScrollSyncState: Equatable, Sendable {
     private(set) var pendingTarget: Date?
     private(set) var pendingDeadline: TimeInterval?
     private(set) var liveAnchorStart: Date?
+    private(set) var activeScrollPhaseToken: UInt64?
 
     mutating func beginProgrammaticScroll(to target: Date, now: Date,
                                           uptime: TimeInterval,
@@ -533,16 +534,67 @@ struct TimelineScrollSyncState: Equatable, Sendable {
         pendingTarget = min(limits.upperBound, max(limits.lowerBound, target))
         pendingDeadline = uptime + Self.maxSettleWindow
         liveAnchorStart = nil
+        activeScrollPhaseToken = nil
         return token
     }
 
     mutating func userInteractionBegan() {
         pendingTarget = nil
         pendingDeadline = nil
+        activeScrollPhaseToken = nil
     }
 
     mutating func clearLiveAnchor() {
         liveAnchorStart = nil
+    }
+
+    func isNearTarget(observedStart: Date, width: Double) -> Bool {
+        guard let target = pendingTarget, width.isFinite, width > 0 else { return false }
+        let maxAnchor = Self.maxAnchorOffsetPoints * TimelineScrollWindow.duration / width
+        return abs(observedStart.timeIntervalSince(target)) <= maxAnchor
+    }
+
+    /// Record that the scroll view entered an active programmatic phase (such as
+    /// `.animating`) while this token owns `pendingTarget`.
+    mutating func recordProgrammaticScrollPhaseActive(for expectedToken: UInt64? = nil) {
+        guard pendingTarget != nil else { return }
+        if let expectedToken, expectedToken != token { return }
+        activeScrollPhaseToken = token
+    }
+
+    /// Handle a scroll-view `.idle` phase callback. Only finishes `pendingTarget`
+    /// when this token owns the active scroll phase (preventing a late idle from
+    /// an earlier scroll from clearing a newer target) and the offset is near target.
+    @discardableResult
+    mutating func handleScrollIdle(expectedToken: UInt64? = nil,
+                                   observedStart: Date?,
+                                   liveStart: Date,
+                                   width: Double,
+                                   isFollowingNow: Bool) -> Bool {
+        guard pendingTarget != nil, width.isFinite, width > 0 else { return false }
+        if let expectedToken, expectedToken != token { return false }
+        guard activeScrollPhaseToken == token,
+              let observedStart,
+              isNearTarget(observedStart: observedStart, width: width) else { return false }
+        finishProgrammaticScroll(expectedToken: token,
+                                 observedStart: observedStart,
+                                 liveStart: liveStart,
+                                 width: width,
+                                 isFollowingNow: isFollowingNow)
+        return true
+    }
+
+    /// A still offset only counts as settled once the scroll has reached near the
+    /// target or the settle deadline has elapsed. An unstarted/delayed programmatic
+    /// scroll sitting at its old offset must not settle early.
+    func shouldSettleStableOffset(expectedToken: UInt64,
+                                  observedStart: Date?,
+                                  width: Double,
+                                  uptime: TimeInterval) -> Bool {
+        guard expectedToken == token, pendingTarget != nil else { return false }
+        if let deadline = pendingDeadline, uptime >= deadline { return true }
+        if let observedStart, isNearTarget(observedStart: observedStart, width: width) { return true }
+        return false
     }
 
     /// Finish a programmatic scroll once the scroll view settles or times out.
@@ -557,6 +609,7 @@ struct TimelineScrollSyncState: Equatable, Sendable {
         if let expectedToken, expectedToken != token { return }
         pendingTarget = nil
         pendingDeadline = nil
+        activeScrollPhaseToken = nil
         if isFollowingNow, let observedStart, let liveStart, width.isFinite, width > 0 {
             let maxAnchor = Self.maxAnchorOffsetPoints * TimelineScrollWindow.duration / width
             if abs(observedStart.timeIntervalSince(liveStart)) <= maxAnchor {

@@ -186,6 +186,12 @@ final class PhoneFocusSync: NSObject, WCSessionDelegate {
     nonisolated func session(_ session: WCSession, activationDidCompleteWith activationState: WCSessionActivationState,
                              error: (any Error)?) {
         let message = error?.localizedDescription
+        guard activationState == .activated else {
+            Task { @MainActor in
+                if let message { status = "Queued · \(message)" }
+            }
+            return
+        }
         let selection = session.receivedApplicationContext[SelectionSyncPayload.contextKey] as? Data
         let defaultLocation = session.receivedApplicationContext[WeatherLocation.defaultContextKey] as? Data
         let phoneLocation = session.receivedApplicationContext[WeatherLocation.phoneContextKey] as? Data

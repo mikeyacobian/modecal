@@ -68,9 +68,24 @@ struct WeatherAttributionInfo: Codable, Equatable, Sendable {
 }
 
 enum WeatherKitAvailability {
+    /// Detect Swift task cancellations as well as cancelled URLSession/WeatherKit requests.
+    static func isCancellation(_ error: Error) -> Bool {
+        var current: (any Error)? = error
+        var depth = 0
+        while let err = current, depth < 4 {
+            if err is CancellationError { return true }
+            if let urlError = err as? URLError, urlError.code == .cancelled { return true }
+            let ns = err as NSError
+            if ns.domain == NSURLErrorDomain && ns.code == NSURLErrorCancelled { return true }
+            current = ns.userInfo[NSUnderlyingErrorKey] as? any Error
+            depth += 1
+        }
+        return false
+    }
+
     /// 401 / not-authorized means the capability is not live yet; use Open-Meteo until it is.
     static func shouldFallback(toOpenMeteo error: Error) -> Bool {
-        if error is CancellationError { return false }
+        if isCancellation(error) { return false }
         let ns = error as NSError
         if ns.code == 401 { return true }
         if let urlError = error as? URLError, urlError.code == .userAuthenticationRequired { return true }
@@ -176,9 +191,8 @@ struct FallbackWeatherSource: WeatherSource {
     func forecast(at date: Date, location: WeatherLocation) async throws -> WeatherSourcePayload {
         do {
             return try await primary.forecast(at: date, location: location)
-        } catch is CancellationError {
-            throw CancellationError()
         } catch {
+            if WeatherKitAvailability.isCancellation(error) { throw error }
             guard WeatherKitAvailability.shouldFallback(toOpenMeteo: error) else { throw error }
             try Task.checkCancellation()
             var payload = try await fallback.forecast(at: date, location: location)
@@ -351,7 +365,7 @@ actor WeatherRepository {
             return WeatherResult(forecast: payload.forecast, origin: .live, place: place,
                                  provider: payload.provider, attribution: attribution,
                                  primaryError: payload.primaryError)
-        } catch is CancellationError {
+        } catch let error where WeatherKitAvailability.isCancellation(error) {
             if let previousAttempt { defaults?.set(previousAttempt, forKey: attemptKey) }
             else { defaults?.removeObject(forKey: attemptKey) }
             if let previousAttemptLocation { defaults?.set(previousAttemptLocation, forKey: attemptLocationKey) }

@@ -241,21 +241,24 @@ struct NativeScrollingTimeline: View {
                                 settleTask = nil
                                 scrollSync.userInteractionBegan()
                             },
+                            onAnimating: {
+                                scrollSync.recordProgrammaticScrollPhaseActive()
+                            },
                             onIdle: {
-                                guard let target = scrollSync.pendingTarget,
-                                      let start = offsetObservation.start,
-                                      offsetObservation.width > 0 else { return }
-                                let widthPoints = Double(offsetObservation.width)
-                                let maxAnchor = TimelineScrollSyncState.maxAnchorOffsetPoints * TimelineScrollWindow.duration / widthPoints
-                                if abs(start.timeIntervalSince(target)) <= maxAnchor {
+                                guard ready else { return }
+                                let activeWidth = width > 0 ? width : offsetObservation.width
+                                guard activeWidth > 0 else { return }
+                                let widthPoints = Double(activeWidth)
+                                var probe = TimelineScrollWindow()
+                                probe.observe(offset: Double(offsetObservation.latest), width: widthPoints, now: date)
+                                if scrollSync.handleScrollIdle(
+                                    observedStart: probe.start ?? offsetObservation.start,
+                                    liveStart: cache.live.window.start,
+                                    width: widthPoints,
+                                    isFollowingNow: browsing.isFollowingNow) {
                                     settleTask?.cancel()
                                     settleTask = nil
-                                    scrollSync.finishProgrammaticScroll(
-                                        observedStart: start,
-                                        liveStart: cache.live.window.start,
-                                        width: widthPoints,
-                                        isFollowingNow: browsing.isFollowingNow)
-                                    observe(offset: offsetObservation.latest, width: offsetObservation.width, cache: cache)
+                                    observe(offset: offsetObservation.latest, width: activeWidth, cache: cache)
                                 }
                             }
                         ))
@@ -280,7 +283,7 @@ struct NativeScrollingTimeline: View {
                                 ready = true
                                 proxy.scrollTo(targetID, anchor: .leading)
                                 await settleProgrammaticScroll(proxy: proxy, targetID: targetID, token: token,
-                                                               width: width, cache: cache, retryIfStuck: false)
+                                                               width: width, cache: cache, retryIfStuck: true)
                             }
                             guard !Task.isCancelled else { return }
                             positionedRangeStart = cache.range.start
@@ -389,32 +392,41 @@ struct NativeScrollingTimeline: View {
             guard scrollSync.pendingTarget != nil else { return }
             let currentOffset = offsetObservation.latest
             let activeWidth = width > 0 ? width : offsetObservation.width
+            let widthPoints = Double(activeWidth)
             if abs(currentOffset - lastOffset) < 0.5 {
                 stableChecks += 1
             } else {
                 stableChecks = 0
                 lastOffset = currentOffset
             }
-            if retryIfStuck && !retried && step >= 2 && browsing.isFollowingNow,
-               let target = scrollSync.pendingTarget, activeWidth > 0 {
-                let widthPoints = Double(activeWidth)
-                var probe = TimelineScrollWindow()
+            var probe = TimelineScrollWindow()
+            if activeWidth > 0 {
                 probe.observe(offset: Double(currentOffset), width: widthPoints, now: date)
-                let maxAnchor = TimelineScrollSyncState.maxAnchorOffsetPoints * TimelineScrollWindow.duration / widthPoints
-                if let observed = probe.start, abs(observed.timeIntervalSince(target)) > maxAnchor {
-                    retried = true
-                    stableChecks = 0
-                    proxy.scrollTo(targetID, anchor: .leading)
-                    continue
-                }
             }
-            if stableChecks >= 3 { break }
+            if retryIfStuck && !retried && step >= 2 && stableChecks >= 2,
+               let observed = probe.start, activeWidth > 0,
+               !scrollSync.isNearTarget(observedStart: observed, width: widthPoints) {
+                retried = true
+                stableChecks = 0
+                proxy.scrollTo(targetID, anchor: .leading)
+                continue
+            }
+            if stableChecks >= 3, activeWidth > 0,
+               scrollSync.shouldSettleStableOffset(expectedToken: token,
+                                                   observedStart: probe.start,
+                                                   width: widthPoints,
+                                                   uptime: ProcessInfo.processInfo.systemUptime) {
+                break
+            }
         }
         guard !Task.isCancelled, scrollSync.token == token else { return }
+        guard scrollSync.pendingTarget != nil else { return }
         let activeWidth = width > 0 ? width : offsetObservation.width
         let widthPoints = Double(activeWidth)
         var settled = TimelineScrollWindow()
-        settled.observe(offset: Double(offsetObservation.latest), width: widthPoints, now: date)
+        if activeWidth > 0 {
+            settled.observe(offset: Double(offsetObservation.latest), width: widthPoints, now: date)
+        }
         scrollSync.finishProgrammaticScroll(expectedToken: token,
                                             observedStart: settled.start,
                                             liveStart: cache.live.window.start,
@@ -504,6 +516,7 @@ private struct TimelineNativeOffsetReader: ViewModifier {
     let viewportX: CGFloat
     let onOffset: (CGFloat) -> Void
     let onInteractionBegan: () -> Void
+    let onAnimating: () -> Void
     let onIdle: () -> Void
     @ViewBuilder func body(content: Content) -> some View {
         if #available(watchOS 11.0, *) {
@@ -515,6 +528,8 @@ private struct TimelineNativeOffsetReader: ViewModifier {
                     switch newPhase {
                     case .tracking, .interacting:
                         onInteractionBegan()
+                    case .animating:
+                        onAnimating()
                     case .idle:
                         onIdle()
                     default:

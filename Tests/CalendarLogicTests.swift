@@ -44,6 +44,12 @@ struct CancellingWeatherSource: WeatherSource {
     }
 }
 
+struct URLCancellingWeatherSource: WeatherSource {
+    func forecast(at date: Date, location: WeatherLocation) async throws -> WeatherSourcePayload {
+        throw URLError(.cancelled)
+    }
+}
+
 @main
 struct CalendarLogicTests {
     static func main() async {
@@ -1452,6 +1458,50 @@ struct CalendarLogicTests {
             check(recovered.origin == .live && recovered.provider == .weatherKit,
                   "A real refresh immediately succeeds after a cancelled attempt without waiting 30 minutes")
 
+            let wrappedCancel = NSError(domain: "WeatherKit", code: 401,
+                                        userInfo: [NSUnderlyingErrorKey: NSError(domain: NSURLErrorDomain, code: NSURLErrorCancelled)])
+            check(WeatherKitAvailability.isCancellation(CancellationError())
+                  && WeatherKitAvailability.isCancellation(URLError(.cancelled))
+                  && WeatherKitAvailability.isCancellation(NSError(domain: NSURLErrorDomain, code: NSURLErrorCancelled))
+                  && WeatherKitAvailability.isCancellation(wrappedCancel)
+                  && !WeatherKitAvailability.isCancellation(URLError(.notConnectedToInternet)),
+                  "WeatherKitAvailability.isCancellation detects CancellationError, URLError.cancelled, and wrapped NSURLErrorCancelled")
+            check(!WeatherKitAvailability.shouldFallback(toOpenMeteo: URLError(.cancelled))
+                  && !WeatherKitAvailability.shouldFallback(toOpenMeteo: wrappedCancel),
+                  "URLError.cancelled and wrapped cancellations never trigger Open-Meteo fallback")
+
+            let urlCancelFallbackRecorder = RecordingWeatherSource(provider: .openMeteo)
+            let urlCancelSource = FallbackWeatherSource(primary: URLCancellingWeatherSource(), fallback: urlCancelFallbackRecorder)
+            var urlCancelThrewCancelled = false
+            do {
+                _ = try await urlCancelSource.forecast(at: now, location: nyc)
+            } catch let error as URLError where error.code == .cancelled {
+                urlCancelThrewCancelled = true
+            } catch {}
+            let urlCancelFallbackCalls = await urlCancelFallbackRecorder.locations.count
+            check(urlCancelThrewCancelled && urlCancelFallbackCalls == 0,
+                  "FallbackWeatherSource rethrows URLError.cancelled without calling Open-Meteo")
+
+            let urlCancelSuite = "ModeCalURLCancelWeatherTests.\(UUID().uuidString)"
+            let urlCancelDefaults = UserDefaults(suiteName: urlCancelSuite)!
+            defer { urlCancelDefaults.removePersistentDomain(forName: urlCancelSuite) }
+            let urlCancellingRepo = WeatherRepository(suiteName: urlCancelSuite, source: URLCancellingWeatherSource())
+            let urlCancelledResult = await urlCancellingRepo.refresh(at: now, now: now)
+            check(urlCancelledResult.origin == .sample && urlCancelledResult.primaryError == nil
+                  && urlCancelDefaults.string(forKey: "weather.attempt.provider.v4") == nil
+                  && urlCancelDefaults.string(forKey: "weather.lastError.v1") == nil,
+                  "URLError.cancelled weather refresh does not record a failed attempt or error")
+            let urlRecoveryRepo = WeatherRepository(suiteName: urlCancelSuite, source: RecordingWeatherSource(provider: .weatherKit))
+            let urlRecovered = await urlRecoveryRepo.refresh(at: now, now: now)
+            check(urlRecovered.origin == .live && urlRecovered.provider == .weatherKit,
+                  "Immediate refresh after URLError.cancelled succeeds without waiting 30 minutes")
+            let staleAttempt = now.addingTimeInterval(-35 * 60)
+            urlCancelDefaults.set(staleAttempt, forKey: "weather.attempt.v4")
+            _ = await urlCancellingRepo.refresh(at: now, now: now)
+            let urlRecoveredAfterStale = await urlRecoveryRepo.refresh(at: now, now: now)
+            check(urlRecoveredAfterStale.origin == .live && urlRecoveredAfterStale.provider == .weatherKit,
+                  "URLError.cancelled after an expired attempt restores the prior timestamp without throttling retry")
+
             let markBytes = Data([0x89, 0x50, 0x4E, 0x47])
             let attrWithData = WeatherAttributionInfo(
                 legalPageURL: WeatherAttributionInfo.legalFallback,
@@ -1544,6 +1594,73 @@ struct CalendarLogicTests {
             syncState.userInteractionBegan()
             check(syncState.pendingTarget == nil, "User interaction immediately cancels pending programmatic target")
 
+            // Unstarted/delayed programmatic scroll sitting at the old offset cannot settle early.
+            let delayedToken = syncState.beginProgrammaticScroll(to: liveStart, now: syncNow, uptime: 60.0, calendar: calendar)
+            let oldOffset = liveStart.addingTimeInterval(120 * secondsPerPoint)
+            check(!syncState.shouldSettleStableOffset(expectedToken: delayedToken, observedStart: oldOffset,
+                                                      width: viewportWidth, uptime: 60.05)
+                  && !syncState.shouldSettleStableOffset(expectedToken: delayedToken, observedStart: oldOffset,
+                                                         width: viewportWidth, uptime: 60.15)
+                  && !syncState.shouldAccept(observedStart: oldOffset, liveStart: liveStart,
+                                             width: viewportWidth, uptime: 60.15, isFollowingNow: true)
+                  && syncState.pendingTarget == liveStart,
+                  "Unstarted/delayed programmatic scroll at old offset cannot settle early and exit live mode")
+            check(syncState.shouldSettleStableOffset(expectedToken: delayedToken, observedStart: settledFourPt,
+                                                     width: viewportWidth, uptime: 60.25),
+                  "Stable offset near target is allowed to settle before deadline")
+            check(!syncState.shouldSettleStableOffset(expectedToken: token1, observedStart: settledFourPt,
+                                                      width: viewportWidth, uptime: 60.25),
+                  "Stale token cannot settle a newer programmatic scroll via stable-offset checks")
+            check(syncState.shouldSettleStableOffset(expectedToken: delayedToken, observedStart: oldOffset,
+                                                     width: viewportWidth, uptime: 60.0 + TimelineScrollSyncState.maxSettleWindow),
+                  "Stable offset settles once the programmatic scroll deadline has elapsed")
+
+            // Stale onIdle from an earlier scroll cannot clear a newer pendingTarget.
+            let idleTokenA = syncState.beginProgrammaticScroll(to: liveStart, now: syncNow, uptime: 70.0, calendar: calendar)
+            syncState.recordProgrammaticScrollPhaseActive()
+            check(syncState.activeScrollPhaseToken == idleTokenA,
+                  "Entering animating phase binds scroll-phase ownership to the active token")
+            let targetB = liveStart.addingTimeInterval(3600)
+            let idleTokenB = syncState.beginProgrammaticScroll(to: targetB, now: syncNow, uptime: 70.05, calendar: calendar)
+            let nearTargetB = targetB.addingTimeInterval(4 * secondsPerPoint)
+            check(syncState.activeScrollPhaseToken == nil
+                  && !syncState.handleScrollIdle(observedStart: nearTargetB, liveStart: liveStart,
+                                                 width: viewportWidth, isFollowingNow: false)
+                  && !syncState.handleScrollIdle(expectedToken: idleTokenA, observedStart: nearTargetB,
+                                                 liveStart: liveStart, width: viewportWidth, isFollowingNow: false)
+                  && syncState.pendingTarget == targetB,
+                  "Stale onIdle callback from an earlier scroll cannot clear a newer pendingTarget")
+            syncState.recordProgrammaticScrollPhaseActive(for: idleTokenA)
+            check(syncState.activeScrollPhaseToken == nil,
+                  "Stale token cannot claim active scroll-phase ownership for a newer scroll")
+            syncState.recordProgrammaticScrollPhaseActive()
+            check(syncState.activeScrollPhaseToken == idleTokenB
+                  && !syncState.handleScrollIdle(observedStart: oldOffset, liveStart: liveStart,
+                                                 width: viewportWidth, isFollowingNow: false)
+                  && syncState.pendingTarget == targetB,
+                  "Idle signal far from target does not clear pendingTarget early")
+            check(syncState.handleScrollIdle(observedStart: nearTargetB, liveStart: liveStart,
+                                             width: viewportWidth, isFollowingNow: false)
+                  && syncState.pendingTarget == nil
+                  && syncState.activeScrollPhaseToken == nil,
+                  "Idle signal owned by the active token near target clears pendingTarget cleanly")
+
+            let liveIdleToken = syncState.beginProgrammaticScroll(to: liveStart, now: syncNow, uptime: 80.0, calendar: calendar)
+            syncState.recordProgrammaticScrollPhaseActive(for: liveIdleToken)
+            check(syncState.handleScrollIdle(expectedToken: liveIdleToken, observedStart: settledFourPt,
+                                             liveStart: liveStart, width: viewportWidth, isFollowingNow: true)
+                  && syncState.pendingTarget == nil
+                  && !syncState.hasDriftedFromLive(observedStart: settledFourPt, liveStart: liveStart, width: viewportWidth),
+                  "Active-token idle settle while following Now anchors live mode without exiting")
+
+            check(agendaUI.contains("shouldSettleStableOffset(")
+                  && agendaUI.contains("handleScrollIdle(")
+                  && agendaUI.contains("recordProgrammaticScrollPhaseActive()")
+                  && agendaUI.contains("onAnimating:")
+                  && agendaUI.contains("retryIfStuck: true")
+                  && !agendaUI.contains("retryIfStuck: false"),
+                  "AgendaView wires stable-offset gating, active-token onIdle gating, and repositioning retries")
+
             // Long / all-day event label clamping inside visible viewport.
             let allDayPlacement = EventBarLabel.placement(
                 barLeft: 0, barRight: 1200, visibleLeft: 700, visibleRight: 900, markerX: 710)
@@ -1583,6 +1700,17 @@ struct CalendarLogicTests {
                   "Explicit deep-link requestID triggers agenda scroll to the requested event")
             check(policy.targetToScroll(targetID: "event-3", requestID: 1) == nil,
                   "Subsequent appearances after a deep link preserve user scroll position")
+
+            let genericAgendaURL = URL(string: "modecal://agenda")!
+            check(AgendaLink.isAgenda(genericAgendaURL) && AgendaLink.eventID(from: genericAgendaURL) == nil,
+                  "Generic agenda deep link has no explicit event ID")
+            let nilDeepLinkMarked = Agenda.resolvedLandingID(requested: AgendaLink.eventID(from: genericAgendaURL),
+                                                             in: liveVisible, at: date(14, 5))
+            check(nilDeepLinkMarked == liveDefault
+                  && policy.targetToScroll(targetID: nilDeepLinkMarked, requestID: 2) == liveDefault
+                  && policy.targetToScroll(targetID: nilDeepLinkMarked, requestID: 2) == nil
+                  && policy.targetToScroll(targetID: secondVisible, requestID: 2) == nil,
+                  "No-event-ID deep link highlights live landing, scrolls once, and preserves scroll across return and rollover")
         }
 
                 print("All \(count) calendar logic checks passed.")
