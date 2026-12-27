@@ -7,6 +7,7 @@ struct ContentView: View {
     @State private var controller = CalendarController()
     @State private var landingID: String?
     @State private var scrollID: String?
+    @State private var scrollRequest = 0
     @Namespace private var modeNamespace
     @AppStorage(ModePeekPolicy.learnedKey) private var learnedModeHold = false
     @State private var shrinkRoute: ContentRoute?
@@ -34,7 +35,7 @@ struct ContentView: View {
         NavigationStack(path: $path) {
             TimelineView(.periodic(from: .now, by: 60)) { context in
                 AgendaListView(date: SimulationClock.injectedDate ?? context.date, controller: controller,
-                               landingID: landingID, scrollID: scrollID,
+                               landingID: landingID, scrollID: scrollID, scrollRequest: scrollRequest,
                                modeNamespace: modeNamespace,
                                timelineHidden: shrinkRoute == .modePicker,
                                peekScale: peeking ? ModeHoldPolicy.shrunkScale : 1,
@@ -79,6 +80,7 @@ struct ContentView: View {
                 }
                 #endif
                 controller.refresh()
+                pruneLandingID()
                 #if targetEnvironment(simulator)
                 if shouldApplyDebugLaunch {
                 if let index = arguments.firstIndex(of: "--debug-selection-payload"), arguments.indices.contains(index + 1),
@@ -121,14 +123,17 @@ struct ContentView: View {
                 if phase == .active {
                     DeviceLocationMonitor.watch.refresh()
                     controller.refresh()
+                    pruneLandingID()
                     Task { await controller.refreshServices() }
                 }
             }
             .onReceive(NotificationCenter.default.publisher(for: .EKEventStoreChanged)) { _ in
                 controller.refresh()
+                pruneLandingID()
             }
             .onReceive(NotificationCenter.default.publisher(for: WatchFocusSync.didChange)) { _ in
                 controller.refresh()
+                pruneLandingID()
                 Task { await controller.refreshServices() }
             }
             .onReceive(NotificationCenter.default.publisher(for: WeatherLocation.didChange)) { _ in
@@ -136,9 +141,11 @@ struct ContentView: View {
             }
             .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in
                 controller.refresh()
+                pruneLandingID()
             }
             .onReceive(NotificationCenter.default.publisher(for: .NSSystemTimeZoneDidChange)) { _ in
                 controller.refresh()
+                pruneLandingID()
             }
         }
         .overlay { modeTransitionOverlay }
@@ -168,6 +175,16 @@ struct ContentView: View {
             .background(Color.black)
     }
 
+    private func pruneLandingID() {
+        guard let id = landingID else { return }
+        let visible = Agenda.events(at: SimulationClock.now, in: controller.events,
+                                    settings: controller.display, focus: controller.focus,
+                                    schedule: controller.schedule, selection: controller.selection)
+        if !visible.contains(where: { $0.id == id }) {
+            landingID = nil
+        }
+    }
+
     private func applyOpenURL(_ url: URL) {
         if url.host == "groups" {
             path = [.modePicker]
@@ -175,13 +192,9 @@ struct ContentView: View {
         }
         guard AgendaLink.isAgenda(url) else { return }
         path = []
-        if let id = AgendaLink.eventID(from: url) {
-            landingID = id
-        } else {
-            landingID = Agenda.landing(at: SimulationClock.now, in: controller.events,
-                                       settings: controller.display, focus: controller.focus,
-                                       schedule: controller.schedule, selection: controller.selection)?.id
-        }
+        scrollID = nil
+        landingID = AgendaLink.eventID(from: url)
+        scrollRequest += 1
     }
 
     private func applyAgendaLaunchArguments(_ arguments: [String]) {
@@ -189,7 +202,6 @@ struct ContentView: View {
         let landing = Agenda.landing(at: date, in: controller.events, settings: controller.display,
                                      focus: controller.focus, schedule: controller.schedule,
                                      selection: controller.selection)
-        if let id = landing?.id { landingID = id }
         if arguments.contains("--widget-open"), landing != nil {
             applyOpenURL(AgendaLink.url(at: date, events: controller.events, settings: controller.display,
                                         focus: controller.focus, schedule: controller.schedule,
@@ -209,6 +221,7 @@ struct ContentView: View {
             } else if let event = visible.first(where: { $0.title == token || $0.id.hasSuffix(token) }) {
                 scrollID = event.id
             }
+            if scrollID != nil { scrollRequest += 1 }
         }
     }
 
@@ -286,6 +299,7 @@ struct ContentView: View {
     }
 
     private func chooseMode(_ group: CalendarGroup) {
+        landingID = nil
         controller.setGroup(group)
         path = []
         #if DEBUG && targetEnvironment(simulator)
@@ -510,7 +524,7 @@ private struct ModePickerRow: View {
     @State private var touchState = ModeRowTouchState()
 
     var body: some View {
-        Group {
+        let base = Group {
             if group == .automatic {
                 button
             } else {
@@ -524,7 +538,6 @@ private struct ModePickerRow: View {
                                 }
                             }
                     )
-                    .accessibilityAction(named: Text("Edit calendars")) { action(.hold) }
             }
         }
         .accessibilityElement(children: .ignore)
@@ -533,6 +546,12 @@ private struct ModePickerRow: View {
         .accessibilityAction { action(.tap) }
         .accessibilityIdentifier("watch-mode-\(group == .automatic ? "all" : group.rawValue)")
         .onDisappear { touchState.reset() }
+
+        if group == .automatic {
+            base
+        } else {
+            base.accessibilityAction(named: Text("Edit calendars")) { action(.hold) }
+        }
     }
 
     private var button: some View {
@@ -604,6 +623,17 @@ struct CalendarPickerView: View {
 
     var body: some View {
         List {
+            if !controller.selection.demoEnabled && !controller.hasAccess {
+                Section {
+                    WatchCalendarAccessSection(controller: controller)
+                }
+            } else if controller.calendars.isEmpty {
+                Section {
+                    Text("No calendars are available on this Watch.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
             ForEach(Array(Set(controller.calendars.map(\.source))).sorted(), id: \.self) { source in
                 Section(source) {
                     ForEach(controller.calendars.filter { $0.source == source }) { calendar in
@@ -630,6 +660,34 @@ struct CalendarPickerView: View {
         }
         .navigationTitle("")
         .modifier(WatchChrome())
+    }
+}
+
+struct WatchCalendarAccessSection: View {
+    let controller: CalendarController
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("ModeCal only reads calendars already on this device.")
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+            if controller.accessState != .denied {
+                Button(controller.isRequesting ? "Requesting access…" : "Allow calendar access") {
+                    Task { await controller.requestAccess() }
+                }
+                .disabled(controller.isRequesting)
+                .accessibilityIdentifier("watch-calendar-access")
+            }
+            if let errorMessage = controller.errorMessage {
+                Text(errorMessage)
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            } else if controller.accessState == .denied {
+                Text("Allow Full Access in Settings → Privacy & Security → Calendars.")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
+        }
     }
 }
 

@@ -38,6 +38,18 @@ struct FixtureWeatherSource: WeatherSource {
     }
 }
 
+struct CancellingWeatherSource: WeatherSource {
+    func forecast(at date: Date, location: WeatherLocation) async throws -> WeatherSourcePayload {
+        throw CancellationError()
+    }
+}
+
+struct URLCancellingWeatherSource: WeatherSource {
+    func forecast(at date: Date, location: WeatherLocation) async throws -> WeatherSourcePayload {
+        throw URLError(.cancelled)
+    }
+}
+
 @main
 struct CalendarLogicTests {
     static func main() async {
@@ -1272,6 +1284,434 @@ struct CalendarLogicTests {
         check(agendaUI.contains("pinnedViews: [.sectionHeaders]") && agendaUI.contains("scrollEdgeEffectHidden") && agendaUI.contains("ClockReservedMask().fill(Color.white"), "Native sticky sections hide the system scroll-edge effect")
         check(!agendaUI.contains(".material") && agendaUI.contains(".background(Color.black)"), "Pinned strip has solid black background with no material")
         check(![watchUI, phoneUI, agendaUI].joined().contains("navigationTitle(\"ModeCal\"") && !agendaUI.contains("navigationTitle(\"Event\""), "Branding and page titles are removed")
+
+        // Audit High #1: iPhone foreground must not mint a fresh nil Focus payload and wipe Watch override.
+        do {
+            let nilPayload = FocusSyncPayload(selection: nil, updatedAt: day)
+            let workPayload = FocusSyncPayload(selection: FocusCalendarSet(mode: .work), updatedAt: day)
+            check(FocusSyncPayload.shouldApplyReconciliation(current: nil, incoming: nil),
+                  "Initial nil Focus reconciliation establishes a baseline payload")
+            check(!FocusSyncPayload.shouldApplyReconciliation(current: nilPayload, incoming: nil),
+                  "Repeated nil Focus reconciliation does not re-mint payload or wipe Watch override")
+            check(!FocusSyncPayload.shouldApplyReconciliation(current: workPayload, incoming: FocusCalendarSet(mode: .work)),
+                  "Unchanged active Focus reconciliation preserves Watch override")
+            check(FocusSyncPayload.shouldApplyReconciliation(current: workPayload, incoming: nil),
+                  "Clearing an active Focus still reconciles and clears Watch override")
+            check(FocusSyncPayload.shouldApplyReconciliation(current: nilPayload, incoming: FocusCalendarSet(mode: .family)),
+                  "Activating a Focus from nil reconciles and broadcasts the new mode")
+            check(phoneSyncSource.contains("FocusSyncPayload.shouldApplyReconciliation")
+                  && !phoneSyncSource.contains("if selection == nil ||"),
+                  "PhoneFocusSync.reconcile uses FocusSyncPayload.shouldApplyReconciliation without unconditional nil writes")
+        }
+
+        // Audit High #2: Watch EventKit access request and permission/empty states.
+        do {
+            check(WatchCalendarEmptyState.resolve(isDemo: false, access: .notDetermined, hasCalendars: false, hasSelectedCalendars: false) == .needsAccess,
+                  "Undetermined Watch EventKit authorization surfaces the access prompt")
+            check(WatchCalendarEmptyState.resolve(isDemo: false, access: .denied, hasCalendars: true, hasSelectedCalendars: true) == .accessDenied,
+                  "Denied Watch EventKit authorization surfaces Settings guidance")
+            check(WatchCalendarEmptyState.resolve(isDemo: false, access: .authorized, hasCalendars: false, hasSelectedCalendars: false) == .noCalendars,
+                  "Authorized Watch with zero calendars explains that no calendars are available")
+            check(WatchCalendarEmptyState.resolve(isDemo: false, access: .authorized, hasCalendars: true, hasSelectedCalendars: false) == .noSelectedCalendars,
+                  "Authorized Watch with no selected mode calendars explains no calendars are selected")
+            check(WatchCalendarEmptyState.resolve(isDemo: false, access: .authorized, hasCalendars: true, hasSelectedCalendars: true) == .noUpcomingEvents,
+                  "Authorized Watch with selected calendars shows No upcoming events")
+            check(WatchCalendarEmptyState.resolve(isDemo: true, access: .notDetermined, hasCalendars: false, hasSelectedCalendars: false) == .noUpcomingEvents,
+                  "Demo mode bypasses Watch EventKit permission prompts")
+            check(agendaUI.contains("WatchCalendarAccessSection(controller: controller)")
+                  && watchUI.contains("WatchCalendarAccessSection(controller: controller)")
+                  && watchUI.contains("controller.requestAccess()")
+                  && watchUI.contains("controller.errorMessage")
+                  && watchUI.contains("No calendars are available on this Watch."),
+                  "Watch agenda and CalendarPickerView wire EventKit access requests, errors, and empty states")
+        }
+
+        // Audit High #3: Watch <-> iPhone sync loops, clock skew, GPS sync, echo, and background task safety.
+        do {
+            var runtimeSel = CalendarSelection(workIDs: ["w1"], familyIDs: ["f1"], demoEnabled: true,
+                                               everythingIDs: ["e1"], demoWorkIDs: ["dw1"])
+            runtimeSel.defaultRouting = true
+            runtimeSel.appliedFocus = FocusCalendarSet(mode: .work)
+            let stripped = runtimeSel.persisted()
+            check(!stripped.demoEnabled && stripped.defaultRouting == nil && stripped.appliedFocus == nil
+                  && stripped.workIDs == ["w1"] && stripped.familyIDs == ["f1"]
+                  && stripped.everythingIDs == ["e1"] && stripped.demoWorkIDs == ["dw1"],
+                  "CalendarSelection.persisted strips transient runtime/demo flags while retaining memberships")
+            let normalizedPayload = SelectionSyncPayload(selection: runtimeSel, calendars: catalog, updatedAt: day)
+            check(normalizedPayload.selection == stripped,
+                  "SelectionSyncPayload.init strips transient runtime/demo flags")
+
+            // Decode an unstripped legacy payload JSON and verify SharedSettings strips it on apply and load.
+            let rawUnstrippedJSON = """
+            {"selection":{"workIDs":["w1"],"familyIDs":["f1"],"demoEnabled":true,"defaultRouting":true,"appliedFocus":{"mode":"work","calendars":[]}},"calendars":[],"updatedAt":1000}
+            """.data(using: .utf8)!
+            let decodedRaw = try! JSONDecoder().decode(SelectionSyncPayload.self, from: rawUnstrippedJSON)
+            let stripSuite = "ModeCalStripSyncTests.\(UUID().uuidString)"
+            let stripDefaults = UserDefaults(suiteName: stripSuite)!
+            defer { stripDefaults.removePersistentDomain(forName: stripSuite) }
+            check(SharedSettings.applySelectionPayload(decodedRaw, defaults: stripDefaults),
+                  "SharedSettings.applySelectionPayload accepts newer legacy payload")
+            let reloadedPayload = SharedSettings.loadSelectionPayload(defaults: stripDefaults)
+            check(reloadedPayload?.selection.defaultRouting == nil
+                  && reloadedPayload?.selection.appliedFocus == nil
+                  && reloadedPayload?.selection.demoEnabled == false,
+                  "SharedSettings.applySelectionPayload strips runtime/demo flags so Phone/Watch comparisons never echo")
+
+            let baseTime = day
+            check(SyncClock.nextTimestamp(after: nil, now: baseTime) == baseTime,
+                  "SyncClock uses now when no previous timestamp exists")
+            check(SyncClock.nextTimestamp(after: baseTime.addingTimeInterval(-10), now: baseTime) == baseTime,
+                  "SyncClock uses now when previous timestamp is in the past")
+            check(SyncClock.nextTimestamp(after: baseTime, now: baseTime) > baseTime,
+                  "SyncClock advances strictly past an equal timestamp")
+            let watchAhead = baseTime.addingTimeInterval(300)
+            check(SyncClock.nextTimestamp(after: watchAhead, now: baseTime) > watchAhead,
+                  "SyncClock bumps updatedAt past a paired device clock that is ahead")
+
+            let gpsSuite = "ModeCalLocationObserverTests.\(UUID().uuidString)"
+            let gpsDefaults = UserDefaults(suiteName: gpsSuite)!
+            defer { gpsDefaults.removePersistentDomain(forName: gpsSuite) }
+            let localCounts = Mutex(0)
+            let allCounts = Mutex(0)
+            let localObs = WeatherLocationChangeObservation {
+                localCounts.withLock { $0 += 1 }
+            }
+            let rawToken = NotificationCenter.default.addObserver(forName: WeatherLocation.didChange, object: nil, queue: nil) { _ in
+                allCounts.withLock { $0 += 1 }
+            }
+            defer { NotificationCenter.default.removeObserver(rawToken) }
+            check(SharedSettings.applyPhoneLocation(WeatherLocation(latitude: 40.71, longitude: -74.01, name: "NYC", updatedAt: day), defaults: gpsDefaults),
+                  "Local phone GPS fix saves")
+            check(localCounts.withLock { $0 } == 1 && allCounts.withLock { $0 } == 1,
+                  "Local GPS fix notifies both sync observer and UI subscribers")
+            SharedSettings.clearPhoneLocation(defaults: gpsDefaults)
+            SharedSettings.clearPhoneLocation(defaults: gpsDefaults)
+            check(localCounts.withLock { $0 } == 2,
+                  "Clearing an existing location notifies once; clearing an already-empty location is a no-op")
+            let remoteWatchData = try! JSONEncoder().encode(WeatherLocation(latitude: 42.36, longitude: -71.06, name: "Boston", updatedAt: day.addingTimeInterval(10)))
+            check(SharedSettings.applyWeatherLocations(defaultData: nil, phoneData: nil, watchData: remoteWatchData, defaults: gpsDefaults),
+                  "Remote WatchConnectivity weather location applies")
+            check(localCounts.withLock { $0 } == 2 && allCounts.withLock { $0 } == 3,
+                  "Remote weather location updates notify UI without triggering a sync echo loop")
+            withExtendedLifetime(localObs) {}
+
+            let watchSyncSource = try! String(contentsOfFile: "ModeCal/WatchFocusSync.swift", encoding: .utf8)
+            let controllerSource = try! String(contentsOfFile: "ModeCal/CalendarController.swift", encoding: .utf8)
+            check(phoneSyncSource.contains("WeatherLocationChangeObservation")
+                  && phoneSyncSource.contains("SyncClock.nextTimestamp")
+                  && phoneUI.contains("modes.refresh(publishChanges: false)")
+                  && phoneUI.contains("SyncClock.nextTimestamp"),
+                  "Phone sync observes local GPS fixes, bumps timestamps past clock skew, and avoids double publish on didChange")
+            let watchFlushBody = watchSyncSource.components(separatedBy: "func flush() {")[1]
+                .components(separatedBy: "private func finishBackgroundTasks")[0]
+            let watchHandleBody = watchSyncSource.components(separatedBy: "func handle(_ task: WKWatchConnectivityRefreshBackgroundTask) {")[1]
+                .components(separatedBy: "private func receive(")[0]
+            check(!watchFlushBody.contains("EventSnapshotPayload.contextKey"),
+                  "WatchFocusSync.flush no longer echoes 28 KB EventSnapshotPayload back to iPhone")
+            check(watchHandleBody.contains("activateSession()") && !watchHandleBody.contains("start()"),
+                  "WatchFocusSync background refresh tasks activate WCSession without starting GPS")
+            check(watchSyncSource.contains("\\.hasContentPending")
+                  && watchSyncSource.contains("finishBackgroundTasks(force: true)")
+                  && watchSyncSource.contains("WeatherLocationChangeObservation")
+                  && controllerSource.contains("selection.persisted()")
+                  && controllerSource.contains("SyncClock.nextTimestamp"),
+                  "WatchFocusSync observes hasContentPending/location changes, completes tasks on activation failure, and CalendarController strips/bumps selection payloads")
+        }
+
+        // Audit High #4: WeatherKit fallback gating and WidgetKit/Watch weather attribution.
+        do {
+            check(!WeatherKitAvailability.shouldFallback(toOpenMeteo: CancellationError()),
+                  "CancellationError never triggers Open-Meteo fallback")
+            let offlineFallbackRecorder = RecordingWeatherSource(provider: .openMeteo)
+            let offlineSource = FallbackWeatherSource(primary: FailingWeatherSource(), fallback: offlineFallbackRecorder)
+            var offlineThrew = false
+            do {
+                _ = try await offlineSource.forecast(at: now, location: nyc)
+            } catch {
+                offlineThrew = true
+            }
+            let offlineFallbackCalls = await offlineFallbackRecorder.locations.count
+            check(offlineThrew && offlineFallbackCalls == 0,
+                  "FallbackWeatherSource rethrows offline errors instead of calling Open-Meteo")
+
+            let cancelFallbackRecorder = RecordingWeatherSource(provider: .openMeteo)
+            let cancelSource = FallbackWeatherSource(primary: CancellingWeatherSource(), fallback: cancelFallbackRecorder)
+            var cancelThrewCancellation = false
+            do {
+                _ = try await cancelSource.forecast(at: now, location: nyc)
+            } catch is CancellationError {
+                cancelThrewCancellation = true
+            } catch {}
+            let cancelFallbackCalls = await cancelFallbackRecorder.locations.count
+            check(cancelThrewCancellation && cancelFallbackCalls == 0,
+                  "FallbackWeatherSource rethrows CancellationError without calling Open-Meteo")
+
+            let cancelSuite = "ModeCalCancelWeatherTests.\(UUID().uuidString)"
+            let cancelDefaults = UserDefaults(suiteName: cancelSuite)!
+            defer { cancelDefaults.removePersistentDomain(forName: cancelSuite) }
+            let cancellingRepo = WeatherRepository(suiteName: cancelSuite, source: CancellingWeatherSource())
+            let cancelledResult = await cancellingRepo.refresh(at: now, now: now)
+            check(cancelledResult.origin == .sample && cancelDefaults.string(forKey: "weather.attempt.provider.v4") == nil,
+                  "Cancelled weather refresh does not record a failed attempt")
+            let recoveryRepo = WeatherRepository(suiteName: cancelSuite, source: RecordingWeatherSource(provider: .weatherKit))
+            let recovered = await recoveryRepo.refresh(at: now, now: now)
+            check(recovered.origin == .live && recovered.provider == .weatherKit,
+                  "A real refresh immediately succeeds after a cancelled attempt without waiting 30 minutes")
+
+            let wrappedCancel = NSError(domain: "WeatherKit", code: 401,
+                                        userInfo: [NSUnderlyingErrorKey: NSError(domain: NSURLErrorDomain, code: NSURLErrorCancelled)])
+            check(WeatherKitAvailability.isCancellation(CancellationError())
+                  && WeatherKitAvailability.isCancellation(URLError(.cancelled))
+                  && WeatherKitAvailability.isCancellation(NSError(domain: NSURLErrorDomain, code: NSURLErrorCancelled))
+                  && WeatherKitAvailability.isCancellation(wrappedCancel)
+                  && !WeatherKitAvailability.isCancellation(URLError(.notConnectedToInternet)),
+                  "WeatherKitAvailability.isCancellation detects CancellationError, URLError.cancelled, and wrapped NSURLErrorCancelled")
+            check(!WeatherKitAvailability.shouldFallback(toOpenMeteo: URLError(.cancelled))
+                  && !WeatherKitAvailability.shouldFallback(toOpenMeteo: wrappedCancel),
+                  "URLError.cancelled and wrapped cancellations never trigger Open-Meteo fallback")
+
+            let urlCancelFallbackRecorder = RecordingWeatherSource(provider: .openMeteo)
+            let urlCancelSource = FallbackWeatherSource(primary: URLCancellingWeatherSource(), fallback: urlCancelFallbackRecorder)
+            var urlCancelThrewCancelled = false
+            do {
+                _ = try await urlCancelSource.forecast(at: now, location: nyc)
+            } catch let error as URLError where error.code == .cancelled {
+                urlCancelThrewCancelled = true
+            } catch {}
+            let urlCancelFallbackCalls = await urlCancelFallbackRecorder.locations.count
+            check(urlCancelThrewCancelled && urlCancelFallbackCalls == 0,
+                  "FallbackWeatherSource rethrows URLError.cancelled without calling Open-Meteo")
+
+            let urlCancelSuite = "ModeCalURLCancelWeatherTests.\(UUID().uuidString)"
+            let urlCancelDefaults = UserDefaults(suiteName: urlCancelSuite)!
+            defer { urlCancelDefaults.removePersistentDomain(forName: urlCancelSuite) }
+            let urlCancellingRepo = WeatherRepository(suiteName: urlCancelSuite, source: URLCancellingWeatherSource())
+            let urlCancelledResult = await urlCancellingRepo.refresh(at: now, now: now)
+            check(urlCancelledResult.origin == .sample && urlCancelledResult.primaryError == nil
+                  && urlCancelDefaults.string(forKey: "weather.attempt.provider.v4") == nil
+                  && urlCancelDefaults.string(forKey: "weather.lastError.v1") == nil,
+                  "URLError.cancelled weather refresh does not record a failed attempt or error")
+            let urlRecoveryRepo = WeatherRepository(suiteName: urlCancelSuite, source: RecordingWeatherSource(provider: .weatherKit))
+            let urlRecovered = await urlRecoveryRepo.refresh(at: now, now: now)
+            check(urlRecovered.origin == .live && urlRecovered.provider == .weatherKit,
+                  "Immediate refresh after URLError.cancelled succeeds without waiting 30 minutes")
+            let staleAttempt = now.addingTimeInterval(-35 * 60)
+            urlCancelDefaults.set(staleAttempt, forKey: "weather.attempt.v4")
+            _ = await urlCancellingRepo.refresh(at: now, now: now)
+            let urlRecoveredAfterStale = await urlRecoveryRepo.refresh(at: now, now: now)
+            check(urlRecoveredAfterStale.origin == .live && urlRecoveredAfterStale.provider == .weatherKit,
+                  "URLError.cancelled after an expired attempt restores the prior timestamp without throttling retry")
+
+            let markBytes = Data([0x89, 0x50, 0x4E, 0x47])
+            let attrWithData = WeatherAttributionInfo(
+                legalPageURL: WeatherAttributionInfo.legalFallback,
+                combinedMarkLightURL: URL(string: "https://example.com/l.png")!,
+                combinedMarkDarkURL: URL(string: "https://example.com/d.png")!,
+                combinedMarkLightData: nil,
+                combinedMarkDarkData: markBytes)
+            let decodedAttr = try! JSONDecoder().decode(WeatherAttributionInfo.self, from: JSONEncoder().encode(attrWithData))
+            check(decodedAttr == attrWithData && decodedAttr.markData(forDarkScheme: true) == markBytes
+                  && decodedAttr.markData(forDarkScheme: false) == nil,
+                  "WeatherAttributionInfo persists cached mark data per color scheme")
+            let legacyAttrJSON = """
+            {"legalPageURL":"https://weatherkit.apple.com/legal-attribution.html","combinedMarkLightURL":"https://example.com/l.png","combinedMarkDarkURL":"https://example.com/d.png"}
+            """.data(using: .utf8)!
+            let legacyAttr = try! JSONDecoder().decode(WeatherAttributionInfo.self, from: legacyAttrJSON)
+            check(legacyAttr.combinedMarkDarkData == nil && legacyAttr.combinedMarkLightData == nil,
+                  "Legacy WeatherAttributionInfo cache without embedded mark bytes decodes cleanly")
+            let tempMarkURL = FileManager.default.temporaryDirectory.appendingPathComponent("modecal-mark-\(UUID().uuidString).png")
+            try! markBytes.write(to: tempMarkURL)
+            defer { try? FileManager.default.removeItem(at: tempMarkURL) }
+            let fetchedFileMark = await WeatherAttributionInfo.fetchMarkData(from: tempMarkURL)
+            check(fetchedFileMark == markBytes,
+                  "WeatherAttributionInfo.fetchMarkData loads local file URLs returned by WeatherKit")
+            let oversizedMarkURL = FileManager.default.temporaryDirectory.appendingPathComponent("modecal-big-mark-\(UUID().uuidString).png")
+            try! Data(repeating: 0xAB, count: WeatherAttributionInfo.maxCachedMarkBytes + 1).write(to: oversizedMarkURL)
+            defer { try? FileManager.default.removeItem(at: oversizedMarkURL) }
+            let rejectedOversized = await WeatherAttributionInfo.fetchMarkData(from: oversizedMarkURL)
+            check(rejectedOversized == nil,
+                  "WeatherAttributionInfo.fetchMarkData rejects marks exceeding the cache size cap")
+
+            let markStructSource = sharedTimelineSource.components(separatedBy: "struct WeatherAttributionMark: View")[1]
+            check(!markStructSource.contains("AsyncImage(") && markStructSource.contains("case .openMeteo:"),
+                  "WeatherAttributionMark avoids AsyncImage in WidgetKit and supports Open-Meteo attribution")
+            check(!sharedTimelineSource.contains(".overlay(alignment: .bottomTrailing)")
+                  && !agendaUI.contains(".overlay(alignment: .bottomTrailing)")
+                  && agendaUI.contains("controller.weatherProvider != .sample"),
+                  "Compact widget and Watch timeline place attribution outside event overlays and attribute Open-Meteo")
+        }
+
+        // Audit High #5: Horizontal timeline scroll sync state and visible-window label clamping.
+        do {
+            let syncNow = date(14, 15)
+            let liveStart = ModeSchedule.window(at: syncNow, calendar: calendar).start
+            let viewportWidth = 200.0
+            let secondsPerPoint = TimelineScrollWindow.duration / viewportWidth
+            var syncState = TimelineScrollSyncState()
+            let token1 = syncState.beginProgrammaticScroll(to: liveStart.addingTimeInterval(-100 * 3600),
+                                                           now: syncNow, uptime: 10.0, calendar: calendar)
+            check(syncState.pendingTarget == TimelineScrollWindow.bounds(now: syncNow, calendar: calendar).lowerBound,
+                  "Programmatic scroll clamps out-of-range targets to valid scroll bounds")
+
+            let token2 = syncState.beginProgrammaticScroll(to: liveStart, now: syncNow, uptime: 20.0, calendar: calendar)
+            check(token2 != token1, "Each programmatic scroll mints a fresh token")
+            // Stale deceleration offset 120pt away before deadline is ignored.
+            check(!syncState.shouldAccept(observedStart: liveStart.addingTimeInterval(120 * secondsPerPoint),
+                                          liveStart: liveStart, width: viewportWidth, uptime: 20.05, isFollowingNow: true),
+                  "Pre-settle deceleration offsets do not falsely exit live mode")
+            // Stale token from earlier scroll cannot prematurely clear token2.
+            syncState.finishProgrammaticScroll(expectedToken: token1, observedStart: liveStart,
+                                               liveStart: liveStart, width: viewportWidth, isFollowingNow: true)
+            check(syncState.pendingTarget != nil, "Stale settle token cannot clear a newer programmatic scroll")
+            // Offset within 2.5pt (> old 1pt lock threshold, <= 3pt settle tolerance) settles cleanly.
+            check(syncState.shouldAccept(observedStart: liveStart.addingTimeInterval(2.5 * secondsPerPoint),
+                                         liveStart: liveStart, width: viewportWidth, uptime: 20.1, isFollowingNow: true)
+                  && syncState.pendingTarget == nil,
+                  "Landing within 3pt clears pendingTarget without permanently locking scroll observation")
+
+            // Slightly-off landing (4pt) settled via finishProgrammaticScroll anchors live mode and detects real user scroll.
+            let token3 = syncState.beginProgrammaticScroll(to: liveStart, now: syncNow, uptime: 30.0, calendar: calendar)
+            let settledFourPt = liveStart.addingTimeInterval(4 * secondsPerPoint)
+            syncState.finishProgrammaticScroll(expectedToken: token3, observedStart: settledFourPt,
+                                               liveStart: liveStart, width: viewportWidth, isFollowingNow: true)
+            check(syncState.pendingTarget == nil
+                  && !syncState.hasDriftedFromLive(observedStart: settledFourPt, liveStart: liveStart, width: viewportWidth),
+                  "Settling 4pt off liveStart clears pendingTarget and avoids immediately exiting live mode")
+            check(syncState.hasDriftedFromLive(observedStart: settledFourPt.addingTimeInterval(5 * secondsPerPoint),
+                                               liveStart: liveStart, width: viewportWidth),
+                  "Scrolling more than 2pt away from the settled anchor immediately exits live mode")
+
+            // Deadline guarantees scroll observation can never freeze even if scrollTo lands far off.
+            _ = syncState.beginProgrammaticScroll(to: liveStart, now: syncNow, uptime: 40.0, calendar: calendar)
+            check(syncState.shouldAccept(observedStart: liveStart.addingTimeInterval(30 * secondsPerPoint),
+                                         liveStart: liveStart, width: viewportWidth,
+                                         uptime: 40.0 + TimelineScrollSyncState.maxSettleWindow, isFollowingNow: true)
+                  && syncState.pendingTarget == nil,
+                  "Settle deadline always unlocks scroll observation")
+
+            // User interaction immediately clears any pending programmatic target.
+            _ = syncState.beginProgrammaticScroll(to: liveStart, now: syncNow, uptime: 50.0, calendar: calendar)
+            syncState.userInteractionBegan()
+            check(syncState.pendingTarget == nil, "User interaction immediately cancels pending programmatic target")
+
+            // Unstarted/delayed programmatic scroll sitting at the old offset cannot settle early.
+            let delayedToken = syncState.beginProgrammaticScroll(to: liveStart, now: syncNow, uptime: 60.0, calendar: calendar)
+            let oldOffset = liveStart.addingTimeInterval(120 * secondsPerPoint)
+            check(!syncState.shouldSettleStableOffset(expectedToken: delayedToken, observedStart: oldOffset,
+                                                      width: viewportWidth, uptime: 60.05)
+                  && !syncState.shouldSettleStableOffset(expectedToken: delayedToken, observedStart: oldOffset,
+                                                         width: viewportWidth, uptime: 60.15)
+                  && !syncState.shouldAccept(observedStart: oldOffset, liveStart: liveStart,
+                                             width: viewportWidth, uptime: 60.15, isFollowingNow: true)
+                  && syncState.pendingTarget == liveStart,
+                  "Unstarted/delayed programmatic scroll at old offset cannot settle early and exit live mode")
+            check(syncState.shouldSettleStableOffset(expectedToken: delayedToken, observedStart: settledFourPt,
+                                                     width: viewportWidth, uptime: 60.25),
+                  "Stable offset near target is allowed to settle before deadline")
+            check(!syncState.shouldSettleStableOffset(expectedToken: token1, observedStart: settledFourPt,
+                                                      width: viewportWidth, uptime: 60.25),
+                  "Stale token cannot settle a newer programmatic scroll via stable-offset checks")
+            check(syncState.shouldSettleStableOffset(expectedToken: delayedToken, observedStart: oldOffset,
+                                                     width: viewportWidth, uptime: 60.0 + TimelineScrollSyncState.maxSettleWindow),
+                  "Stable offset settles once the programmatic scroll deadline has elapsed")
+
+            // Stale onIdle from an earlier scroll cannot clear a newer pendingTarget.
+            let idleTokenA = syncState.beginProgrammaticScroll(to: liveStart, now: syncNow, uptime: 70.0, calendar: calendar)
+            syncState.recordProgrammaticScrollPhaseActive()
+            check(syncState.activeScrollPhaseToken == idleTokenA,
+                  "Entering animating phase binds scroll-phase ownership to the active token")
+            let targetB = liveStart.addingTimeInterval(3600)
+            let idleTokenB = syncState.beginProgrammaticScroll(to: targetB, now: syncNow, uptime: 70.05, calendar: calendar)
+            let nearTargetB = targetB.addingTimeInterval(4 * secondsPerPoint)
+            check(syncState.activeScrollPhaseToken == nil
+                  && !syncState.handleScrollIdle(observedStart: nearTargetB, liveStart: liveStart,
+                                                 width: viewportWidth, isFollowingNow: false)
+                  && !syncState.handleScrollIdle(expectedToken: idleTokenA, observedStart: nearTargetB,
+                                                 liveStart: liveStart, width: viewportWidth, isFollowingNow: false)
+                  && syncState.pendingTarget == targetB,
+                  "Stale onIdle callback from an earlier scroll cannot clear a newer pendingTarget")
+            syncState.recordProgrammaticScrollPhaseActive(for: idleTokenA)
+            check(syncState.activeScrollPhaseToken == nil,
+                  "Stale token cannot claim active scroll-phase ownership for a newer scroll")
+            syncState.recordProgrammaticScrollPhaseActive()
+            check(syncState.activeScrollPhaseToken == idleTokenB
+                  && !syncState.handleScrollIdle(observedStart: oldOffset, liveStart: liveStart,
+                                                 width: viewportWidth, isFollowingNow: false)
+                  && syncState.pendingTarget == targetB,
+                  "Idle signal far from target does not clear pendingTarget early")
+            check(syncState.handleScrollIdle(observedStart: nearTargetB, liveStart: liveStart,
+                                             width: viewportWidth, isFollowingNow: false)
+                  && syncState.pendingTarget == nil
+                  && syncState.activeScrollPhaseToken == nil,
+                  "Idle signal owned by the active token near target clears pendingTarget cleanly")
+
+            let liveIdleToken = syncState.beginProgrammaticScroll(to: liveStart, now: syncNow, uptime: 80.0, calendar: calendar)
+            syncState.recordProgrammaticScrollPhaseActive(for: liveIdleToken)
+            check(syncState.handleScrollIdle(expectedToken: liveIdleToken, observedStart: settledFourPt,
+                                             liveStart: liveStart, width: viewportWidth, isFollowingNow: true)
+                  && syncState.pendingTarget == nil
+                  && !syncState.hasDriftedFromLive(observedStart: settledFourPt, liveStart: liveStart, width: viewportWidth),
+                  "Active-token idle settle while following Now anchors live mode without exiting")
+
+            check(agendaUI.contains("shouldSettleStableOffset(")
+                  && agendaUI.contains("handleScrollIdle(")
+                  && agendaUI.contains("recordProgrammaticScrollPhaseActive()")
+                  && agendaUI.contains("onAnimating:")
+                  && agendaUI.contains("retryIfStuck: true")
+                  && !agendaUI.contains("retryIfStuck: false"),
+                  "AgendaView wires stable-offset gating, active-token onIdle gating, and repositioning retries")
+
+            // Long / all-day event label clamping inside visible viewport.
+            let allDayPlacement = EventBarLabel.placement(
+                barLeft: 0, barRight: 1200, visibleLeft: 700, visibleRight: 900, markerX: 710)
+            check(allDayPlacement != nil && allDayPlacement!.x >= 714 && allDayPlacement!.x + allDayPlacement!.width <= 900,
+                  "All-day event label clamps inside the visible viewport and clears the now marker")
+            let clippedLeading = EventBarLabel.placement(
+                barLeft: 100, barRight: 500, visibleLeft: 300, visibleRight: 500, markerX: nil)
+            check(clippedLeading == EventBarLabelPlacement(x: 301, width: 198),
+                  "Long event starting before visibleWindow draws its label at visibleWindow.start")
+            check(EventBarLabel.placement(barLeft: 0, barRight: 200, visibleLeft: 300, visibleRight: 500, markerX: nil) == nil,
+                  "Completely off-screen event produces no visible label placement")
+        }
+
+        // Audit High #6: Stale landingID fallback and agenda scroll-yank prevention.
+        do {
+            let liveVisible = Agenda.events(at: date(14, 5), in: agendaEvents, settings: workSettings, calendar: calendar)
+            let liveDefault = Agenda.landing(in: liveVisible, at: date(14, 5))?.id
+            let secondVisible = liveVisible.dropFirst().first?.id
+            check(liveDefault != nil && secondVisible != nil, "Fixture agenda has multiple visible work events")
+            check(Agenda.resolvedLandingID(requested: secondVisible, in: liveVisible, at: date(14, 5)) == secondVisible,
+                  "Deep-linked event remains highlighted while visible")
+            check(Agenda.resolvedLandingID(requested: "ended-or-filtered-event", in: liveVisible, at: date(14, 5)) == liveDefault,
+                  "Stale or filtered-out landingID falls back to the current Now/Up next event")
+            check(Agenda.resolvedLandingID(requested: nil, in: liveVisible, at: date(14, 5)) == liveDefault,
+                  "Nil landingID resolves to the live landing event")
+
+            var policy = AgendaScrollPolicy()
+            check(policy.targetToScroll(targetID: nil, requestID: 0) == nil && !policy.hasPerformedInitialScroll,
+                  "Empty initial render does not consume the one-time initial scroll")
+            check(policy.targetToScroll(targetID: "event-1", requestID: 0) == "event-1" && policy.hasPerformedInitialScroll,
+                  "First non-nil target triggers the initial agenda scroll")
+            check(policy.targetToScroll(targetID: "event-1", requestID: 0) == nil,
+                  "Returning from EventDetailView (onAppear) does not yank scroll position")
+            check(policy.targetToScroll(targetID: "event-2", requestID: 0) == nil,
+                  "Minute rollover changing targetID does not yank scroll position")
+            check(policy.targetToScroll(targetID: "event-3", requestID: 1) == "event-3",
+                  "Explicit deep-link requestID triggers agenda scroll to the requested event")
+            check(policy.targetToScroll(targetID: "event-3", requestID: 1) == nil,
+                  "Subsequent appearances after a deep link preserve user scroll position")
+
+            let genericAgendaURL = URL(string: "modecal://agenda")!
+            check(AgendaLink.isAgenda(genericAgendaURL) && AgendaLink.eventID(from: genericAgendaURL) == nil,
+                  "Generic agenda deep link has no explicit event ID")
+            let nilDeepLinkMarked = Agenda.resolvedLandingID(requested: AgendaLink.eventID(from: genericAgendaURL),
+                                                             in: liveVisible, at: date(14, 5))
+            check(nilDeepLinkMarked == liveDefault
+                  && policy.targetToScroll(targetID: nilDeepLinkMarked, requestID: 2) == liveDefault
+                  && policy.targetToScroll(targetID: nilDeepLinkMarked, requestID: 2) == nil
+                  && policy.targetToScroll(targetID: secondVisible, requestID: 2) == nil,
+                  "No-event-ID deep link highlights live landing, scrolls once, and preserves scroll across return and rollover")
+        }
 
                 print("All \(count) calendar logic checks passed.")
     }

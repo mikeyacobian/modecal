@@ -10,7 +10,14 @@ struct CalendarSnapshot: Sendable {
 /// Read-only EventKit adapter. No calendar/event construction or mutation APIs are used.
 final class CalendarReader {
     lazy var store = EKEventStore()
-    var hasFullAccess: Bool { EKEventStore.authorizationStatus(for: .event) == .fullAccess }
+    var accessState: CalendarAccessState {
+        switch EKEventStore.authorizationStatus(for: .event) {
+        case .fullAccess: .authorized
+        case .notDetermined: .notDetermined
+        default: .denied
+        }
+    }
+    var hasFullAccess: Bool { accessState == .authorized }
 
     static func descriptor(_ calendar: EKCalendar) -> CalendarDescriptor {
         let rgb = calendar.cgColor?.converted(to: CGColorSpace(name: CGColorSpace.sRGB)!, intent: .defaultIntent, options: nil)?.components

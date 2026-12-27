@@ -9,11 +9,13 @@ struct AgendaListView: View {
     let controller: CalendarController
     var landingID: String?
     var scrollID: String? = nil
+    var scrollRequest: Int = 0
     var widget: CalendarGroup = .automatic
     let modeNamespace: Namespace.ID
     var timelineHidden = false
     var peekScale = 1.0
     let openModes: () -> Void
+    @State private var scrollPolicy = AgendaScrollPolicy()
 
     private var visible: [CalendarEvent] {
         Agenda.events(at: date, in: controller.events, widget: widget, settings: controller.display,
@@ -25,7 +27,7 @@ struct AgendaListView: View {
     }
 
     private var resolvedLandingID: String? {
-        landingID ?? Agenda.landing(in: visible, at: date)?.id
+        Agenda.resolvedLandingID(requested: landingID, in: visible, at: date)
     }
 
     var body: some View {
@@ -38,7 +40,7 @@ struct AgendaListView: View {
                         if sections.isEmpty {
                             Section {
                                 overviewCard.padding(.horizontal, 8)
-                                Text("No upcoming events").font(.caption).foregroundStyle(.secondary).padding(12)
+                                emptyAgendaState
                             } header: { StickyDayHeader(day: date, width: geometry.size.width) }
                         }
                         ForEach(Array(sections.enumerated()), id: \.element.id) { index, section in
@@ -60,6 +62,10 @@ struct AgendaListView: View {
                                     .id("day-\(index)")
                             }
                         }
+                        if !sections.isEmpty && !controller.selection.demoEnabled && !controller.hasAccess {
+                            WatchCalendarAccessSection(controller: controller)
+                                .padding(12)
+                        }
                     }
                 }
                 .background(Color.black)
@@ -74,8 +80,9 @@ struct AgendaListView: View {
                 // The inset belongs to the viewport, not to each pushed header.
                 .padding(.top, StickyDayLayout.textTop(Double(geometry.size.width)))
                 .modifier(WatchChrome())
-                .onAppear { scroll(proxy, to: targetID) }
-                .onChange(of: targetID) { _, newValue in scroll(proxy, to: newValue) }
+                .onAppear { scrollIfNeeded(proxy, to: targetID) }
+                .onChange(of: targetID) { _, newValue in scrollIfNeeded(proxy, to: newValue) }
+                .onChange(of: scrollRequest) { _, _ in scrollIfNeeded(proxy, to: targetID) }
                 .task {
                     #if DEBUG && targetEnvironment(simulator)
                     let args = ProcessInfo.processInfo.arguments
@@ -92,6 +99,35 @@ struct AgendaListView: View {
         .ignoresSafeArea(.container, edges: .top)
     }
 
+    @ViewBuilder private var emptyAgendaState: some View {
+        let state = WatchCalendarEmptyState.resolve(
+            isDemo: controller.selection.demoEnabled,
+            access: controller.accessState,
+            hasCalendars: !controller.calendars.isEmpty,
+            hasSelectedCalendars: !controller.selection.unionCalendarIDs.isEmpty
+        )
+        switch state {
+        case .needsAccess, .accessDenied:
+            WatchCalendarAccessSection(controller: controller)
+                .padding(12)
+        case .noCalendars:
+            Text("No calendars are available on this Watch.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .padding(12)
+        case .noSelectedCalendars:
+            Text("No calendars selected.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .padding(12)
+        case .noUpcomingEvents:
+            Text("No upcoming events")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .padding(12)
+        }
+    }
+
     private var overviewCard: some View {
         let projection = TimelineProjection(date: date, events: controller.events, settings: controller.display,
                                             focus: controller.focus, schedule: controller.schedule,
@@ -102,11 +138,12 @@ struct AgendaListView: View {
                     .font(.caption2.weight(.semibold))
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .timelineFrame("mode")
+                    .accessibilityAction(named: Text("Change mode"), openModes)
             }
             if timelineHidden {
                 Color.clear.frame(height: 87)
             } else {
-                NativeScrollingTimeline(date: date, controller: controller, widget: widget)
+                NativeScrollingTimeline(date: date, controller: controller, widget: widget, openModes: openModes)
                     .matchedGeometryEffect(id: "timeline-mode", in: modeNamespace)
                     .scaleEffect(peekScale, anchor: .top)
                     .modifier(ModeHoldSurface(completed: openModes))
@@ -115,13 +152,13 @@ struct AgendaListView: View {
         .padding(.vertical, 2)
     }
 
-    private func scroll(_ proxy: ScrollViewProxy, to id: String?) {
+    private func scrollIfNeeded(_ proxy: ScrollViewProxy, to id: String?) {
         #if DEBUG && targetEnvironment(simulator)
         if ProcessInfo.processInfo.arguments.contains("--agenda-top") { return }
         #endif
-        guard let id else { return }
+        guard let target = scrollPolicy.targetToScroll(targetID: id, requestID: scrollRequest) else { return }
         DispatchQueue.main.async {
-            proxy.scrollTo(id, anchor: .center)
+            proxy.scrollTo(target, anchor: .center)
         }
     }
 }
@@ -132,12 +169,14 @@ struct NativeScrollingTimeline: View {
     let date: Date
     let controller: CalendarController
     var widget: CalendarGroup = .automatic
+    var openModes: (() -> Void)? = nil
     @State private var cache: TimelineLayoutCache?
     @State private var browsing = TimelineScrollWindow()
     @State private var rendered: TimelineProjection?
     @State private var layoutIndex = -1
     @State private var ready = false
-    @State private var pendingTarget: Date?
+    @State private var scrollSync = TimelineScrollSyncState()
+    @State private var settleTask: Task<Void, Never>?
     @State private var offsetObservation = TimelineOffsetObservation()
     @State private var positionedRangeStart: Date?
     @State private var positionedLiveStart: Date?
@@ -162,10 +201,12 @@ struct NativeScrollingTimeline: View {
                         let width = geometry.size.width
                         let contentWidth = width * cache.range.duration / TimelineScrollWindow.duration
                         let projection = rendered ?? cache.live
+                        let visibleWindow = browsing.isFollowingNow ? projection.window : browsing.window(now: date)
                         ScrollView(.horizontal, showsIndicators: false) {
                             ZStack(alignment: .topLeading) {
                                 TimelineLaneCanvas(projection: projection, range: cache.range,
-                                                   viewportWidth: width)
+                                                   visibleWindow: visibleWindow, viewportWidth: width,
+                                                   openModes: openModes)
                                 TimelineWeatherStrip(window: cache.range, weather: controller.weather,
                                                      compact: true, width: contentWidth,
                                                      indexOffset: -Int(cache.live.window.start.timeIntervalSince(cache.range.start) / 3600))
@@ -188,32 +229,61 @@ struct NativeScrollingTimeline: View {
                         .coordinateSpace(name: "timeline-native-scroll")
                         .scrollBounceBehavior(.always, axes: .horizontal)
                         .focusable(false)
-                        .modifier(TimelineNativeOffsetReader(viewportX: geometry.frame(in: .global).minX) { offset in
-                            offsetObservation.latest = offset
-                            observe(offset: offset, width: width, cache: cache)
-                        })
-                        .accessibilityIdentifier("timeline-native-scroll")
-                        .overlay(alignment: .bottomTrailing) {
-                            if controller.weatherProvider == .weatherKit {
-                                WeatherAttributionMark(attribution: controller.weatherAttribution, height: 8)
-                                    .background(Color.black).allowsHitTesting(false)
+                        .modifier(TimelineNativeOffsetReader(
+                            viewportX: geometry.frame(in: .global).minX,
+                            onOffset: { offset in
+                                offsetObservation.latest = offset
+                                offsetObservation.width = width
+                                observe(offset: offset, width: width, cache: cache)
+                            },
+                            onInteractionBegan: {
+                                settleTask?.cancel()
+                                settleTask = nil
+                                scrollSync.userInteractionBegan()
+                            },
+                            onAnimating: {
+                                scrollSync.recordProgrammaticScrollPhaseActive()
+                            },
+                            onIdle: {
+                                guard ready else { return }
+                                let activeWidth = width > 0 ? width : offsetObservation.width
+                                guard activeWidth > 0 else { return }
+                                let widthPoints = Double(activeWidth)
+                                var probe = TimelineScrollWindow()
+                                probe.observe(offset: Double(offsetObservation.latest), width: widthPoints, now: date)
+                                if scrollSync.handleScrollIdle(
+                                    observedStart: probe.start ?? offsetObservation.start,
+                                    liveStart: cache.live.window.start,
+                                    width: widthPoints,
+                                    isFollowingNow: browsing.isFollowingNow) {
+                                    settleTask?.cancel()
+                                    settleTask = nil
+                                    observe(offset: offsetObservation.latest, width: activeWidth, cache: cache)
+                                }
                             }
-                        }
+                        ))
+                        .accessibilityIdentifier("timeline-native-scroll")
                         .task(id: cache.generation) {
+                            offsetObservation.width = width
                             // Reposition only on first layout, a midnight rollover, or a
                             // new live hour. A minute tick while browsing must not interrupt coasting.
                             let firstLayout = positionedRangeStart == nil
                             let rangeChanged = positionedRangeStart != cache.range.start
                             let liveChanged = positionedLiveStart != cache.live.window.start
                             if firstLayout || rangeChanged || (browsing.isFollowingNow && liveChanged) {
+                                settleTask?.cancel()
+                                settleTask = nil
                                 ready = false
                                 try? await Task.sleep(for: .milliseconds(100))
                                 guard !Task.isCancelled else { return }
                                 let target = browsing.isFollowingNow ? cache.live.window.start : browsing.window(now: date).start
-                                pendingTarget = target
+                                let targetID = browsing.isFollowingNow ? "timeline-now" : "timeline-current"
+                                let token = scrollSync.beginProgrammaticScroll(to: target, now: date,
+                                                                               uptime: ProcessInfo.processInfo.systemUptime)
                                 ready = true
-                                proxy.scrollTo(browsing.isFollowingNow ? "timeline-now" : "timeline-current", anchor: .leading)
-                                try? await Task.sleep(for: .milliseconds(50))
+                                proxy.scrollTo(targetID, anchor: .leading)
+                                await settleProgrammaticScroll(proxy: proxy, targetID: targetID, token: token,
+                                                               width: width, cache: cache, retryIfStuck: true)
                             }
                             guard !Task.isCancelled else { return }
                             positionedRangeStart = cache.range.start
@@ -222,16 +292,22 @@ struct NativeScrollingTimeline: View {
                             #if DEBUG && targetEnvironment(simulator)
                             if !debugPositionApplied, let debugStart {
                                 debugPositionApplied = true
-                                pendingTarget = nil
+                                settleTask?.cancel()
+                                settleTask = nil
+                                scrollSync.userInteractionBegan()
                                 browsing.start = debugStart
                                 proxy.scrollTo("timeline-debug", anchor: .leading)
                                 try? await Task.sleep(for: .milliseconds(150))
                                 observe(offset: offsetObservation.latest, width: width, cache: cache)
                                 if ProcessInfo.processInfo.arguments.contains("--debug-timeline-return-now") {
-                                    returnToNow(proxy, cache: cache)
+                                    returnToNow(proxy, cache: cache, width: width)
                                 }
                             }
                             #endif
+                        }
+                        .onDisappear {
+                            settleTask?.cancel()
+                            settleTask = nil
                         }
                     }
                 }
@@ -247,6 +323,9 @@ struct NativeScrollingTimeline: View {
                     if !browsing.isFollowingNow {
                         Text(browsing.window(now: date).start.formatted(.dateTime.weekday(.abbreviated).hour().minute()))
                             .font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(1)
+                    } else if controller.weatherProvider != .sample {
+                        WeatherAttributionMark(provider: controller.weatherProvider,
+                                               attribution: controller.weatherAttribution, height: 8)
                     }
                     Spacer(minLength: 4)
                     Button("Now") {
@@ -257,6 +336,13 @@ struct NativeScrollingTimeline: View {
                     .accessibilityIdentifier("timeline-return-to-now")
                 }
                 .timelineFrame("browse-controls")
+                if !browsing.isFollowingNow && controller.weatherProvider != .sample {
+                    HStack {
+                        WeatherAttributionMark(provider: controller.weatherProvider,
+                                               attribution: controller.weatherAttribution, height: 8)
+                        Spacer(minLength: 0)
+                    }
+                }
             }
             .onChange(of: inputs, initial: true) { _, value in
                 let updated = TimelineLayoutCache(date: value.date, events: value.events, widget: value.widget,
@@ -279,30 +365,94 @@ struct NativeScrollingTimeline: View {
         .allowsHitTesting(false).accessibilityHidden(true)
     }
 
-    private func returnToNow(_ proxy: ScrollViewProxy, cache: TimelineLayoutCache) {
+    private func returnToNow(_ proxy: ScrollViewProxy, cache: TimelineLayoutCache, width: CGFloat? = nil) {
+        settleTask?.cancel()
         browsing.returnToNow()
         rendered = cache.live
         layoutIndex = -1
-        pendingTarget = cache.live.window.start
+        let targetWidth = width ?? offsetObservation.width
+        let token = scrollSync.beginProgrammaticScroll(to: cache.live.window.start, now: date,
+                                                       uptime: ProcessInfo.processInfo.systemUptime)
         proxy.scrollTo("timeline-now", anchor: .leading)
-        Task { @MainActor in
+        settleTask = Task { @MainActor in
+            await settleProgrammaticScroll(proxy: proxy, targetID: "timeline-now", token: token,
+                                           width: targetWidth, cache: cache, retryIfStuck: true)
+        }
+    }
+
+    private func settleProgrammaticScroll(proxy: ScrollViewProxy, targetID: String, token: UInt64,
+                                          width: CGFloat, cache: TimelineLayoutCache,
+                                          retryIfStuck: Bool) async {
+        var lastOffset = offsetObservation.latest
+        var stableChecks = 0
+        var retried = false
+        for step in 0..<12 {
             try? await Task.sleep(for: .milliseconds(50))
-            pendingTarget = nil
-            observe(offset: offsetObservation.latest, width: offsetObservation.width, cache: cache)
+            guard !Task.isCancelled, scrollSync.token == token else { return }
+            guard scrollSync.pendingTarget != nil else { return }
+            let currentOffset = offsetObservation.latest
+            let activeWidth = width > 0 ? width : offsetObservation.width
+            let widthPoints = Double(activeWidth)
+            if abs(currentOffset - lastOffset) < 0.5 {
+                stableChecks += 1
+            } else {
+                stableChecks = 0
+                lastOffset = currentOffset
+            }
+            var probe = TimelineScrollWindow()
+            if activeWidth > 0 {
+                probe.observe(offset: Double(currentOffset), width: widthPoints, now: date)
+            }
+            if retryIfStuck && !retried && step >= 2 && stableChecks >= 2,
+               let observed = probe.start, activeWidth > 0,
+               !scrollSync.isNearTarget(observedStart: observed, width: widthPoints) {
+                retried = true
+                stableChecks = 0
+                proxy.scrollTo(targetID, anchor: .leading)
+                continue
+            }
+            if stableChecks >= 3, activeWidth > 0,
+               scrollSync.shouldSettleStableOffset(expectedToken: token,
+                                                   observedStart: probe.start,
+                                                   width: widthPoints,
+                                                   uptime: ProcessInfo.processInfo.systemUptime) {
+                break
+            }
+        }
+        guard !Task.isCancelled, scrollSync.token == token else { return }
+        guard scrollSync.pendingTarget != nil else { return }
+        let activeWidth = width > 0 ? width : offsetObservation.width
+        let widthPoints = Double(activeWidth)
+        var settled = TimelineScrollWindow()
+        if activeWidth > 0 {
+            settled.observe(offset: Double(offsetObservation.latest), width: widthPoints, now: date)
+        }
+        scrollSync.finishProgrammaticScroll(expectedToken: token,
+                                            observedStart: settled.start,
+                                            liveStart: cache.live.window.start,
+                                            width: widthPoints,
+                                            isFollowingNow: browsing.isFollowingNow)
+        if activeWidth > 0 {
+            observe(offset: offsetObservation.latest, width: activeWidth, cache: cache)
         }
     }
 
     private func observe(offset: CGFloat, width: CGFloat, cache: TimelineLayoutCache) {
         guard ready, width > 0 else { return }
+        let widthPoints = Double(width)
         var observed = TimelineScrollWindow()
-        observed.observe(offset: offset, width: width, now: date)
+        observed.observe(offset: Double(offset), width: widthPoints, now: date)
         guard let start = observed.start else { return }
         offsetObservation.start = start
         offsetObservation.width = width
-        if let target = pendingTarget {
-            if abs(start.timeIntervalSince(target)) > TimelineScrollWindow.duration / width { return }
-            pendingTarget = nil
-        } else if browsing.isFollowingNow && abs(start.timeIntervalSince(cache.live.window.start)) > TimelineScrollWindow.duration / width {
+        let uptime = ProcessInfo.processInfo.systemUptime
+        guard scrollSync.shouldAccept(observedStart: start, liveStart: cache.live.window.start,
+                                      width: widthPoints, uptime: uptime,
+                                      isFollowingNow: browsing.isFollowingNow) else { return }
+        if browsing.isFollowingNow && scrollSync.hasDriftedFromLive(observedStart: start,
+                                                                    liveStart: cache.live.window.start,
+                                                                    width: widthPoints) {
+            scrollSync.clearLiveAnchor()
             browsing.start = start
         }
         // Offset observation does no sorting or lane placement. Native scrolling
@@ -364,15 +514,31 @@ private final class TimelineOffsetObservation {
 /// native surface with global-frame observation, without adding any touch gesture.
 private struct TimelineNativeOffsetReader: ViewModifier {
     let viewportX: CGFloat
-    let action: (CGFloat) -> Void
+    let onOffset: (CGFloat) -> Void
+    let onInteractionBegan: () -> Void
+    let onAnimating: () -> Void
+    let onIdle: () -> Void
     @ViewBuilder func body(content: Content) -> some View {
         if #available(watchOS 11.0, *) {
-            content.onScrollGeometryChange(for: CGFloat.self) { geometry in
-                geometry.contentOffset.x + geometry.contentInsets.leading
-            } action: { _, offset in action(offset) }
+            content
+                .onScrollGeometryChange(for: CGFloat.self) { geometry in
+                    geometry.contentOffset.x + geometry.contentInsets.leading
+                } action: { _, offset in onOffset(offset) }
+                .onScrollPhaseChange { _, newPhase in
+                    switch newPhase {
+                    case .tracking, .interacting:
+                        onInteractionBegan()
+                    case .animating:
+                        onAnimating()
+                    case .idle:
+                        onIdle()
+                    default:
+                        break
+                    }
+                }
         } else {
             content.onPreferenceChange(TimelineNativeOffset.self) { contentX in
-                action(viewportX - contentX)
+                onOffset(viewportX - contentX)
             }
         }
     }
@@ -388,10 +554,19 @@ private struct TimelineNativeOffset: PreferenceKey {
 private struct TimelineLaneCanvas: View {
     let projection: TimelineProjection
     let range: DateInterval
+    let visibleWindow: DateInterval
     let viewportWidth: CGFloat
+    var openModes: (() -> Void)? = nil
+
+    private var accessibilitySummary: String {
+        let titles = projection.visibleEvents.map(\.title).joined(separator: ", ")
+        if titles.isEmpty { return "Timeline. No upcoming events" }
+        let rows = projection.laneCount == 1 ? "1 event row" : "\(projection.laneCount) event rows"
+        return "\(rows). \(titles)"
+    }
 
     var body: some View {
-        Canvas { context, size in
+        let canvas = Canvas { context, size in
             let scale = viewportWidth / TimelineScrollWindow.duration
             let top: CGFloat = 31
             let stride = (size.height - top) / CGFloat(projection.laneCount)
@@ -407,6 +582,9 @@ private struct TimelineLaneCanvas: View {
                     style: StrokeStyle(lineWidth: 1, dash: tick.isHour ? [1.5, 2.5] : [1, 3.5]))
             }
             let markerX = x(projection.date)
+            let visibleLeft = x(max(range.start, visibleWindow.start))
+            let visibleRight = x(min(range.end, visibleWindow.end))
+            let showsMarkerInViewport = projection.date >= visibleWindow.start && projection.date < visibleWindow.end
             for bar in projection.bars {
                 let left = x(max(range.start, bar.event.start))
                 let width = max(2, x(min(range.end, bar.event.end)) - left - 1)
@@ -414,15 +592,26 @@ private struct TimelineLaneCanvas: View {
                 let rgb = EventColors.resolve(bar.event)
                 context.fill(Path(roundedRect: rect, cornerRadius: 2),
                     with: .color(Color(red: rgb.red, green: rgb.green, blue: rgb.blue)))
-                let before = max(0, min(width, markerX - 3 - left))
-                let afterStart = max(0, min(width, markerX + 4 - left))
-                let textStart: CGFloat = before >= width - afterStart ? 0 : afterStart
-                let textWidth = max(0, max(before, width - afterStart) - 2)
-                let title = EventBarLabel.text(for: bar.event.title, width: textWidth, fontSize: fontSize)
-                let text = Text(verbatim: title).font(.system(size: fontSize, weight: .semibold, design: .monospaced)).foregroundStyle(.black)
-                var labelContext = context
-                labelContext.clip(to: Path(rect.insetBy(dx: 1, dy: 0)))
-                labelContext.draw(text, at: CGPoint(x: left + textStart + 1, y: rect.midY), anchor: .leading)
+                if let placement = EventBarLabel.placement(
+                    barLeft: Double(left), barRight: Double(left + width),
+                    visibleLeft: Double(visibleLeft), visibleRight: Double(visibleRight),
+                    markerX: showsMarkerInViewport ? Double(markerX) : nil
+                ) {
+                    let title = EventBarLabel.text(for: bar.event.title, width: placement.width, fontSize: Double(fontSize))
+                    if !title.isEmpty {
+                        let text = Text(verbatim: title)
+                            .font(.system(size: fontSize, weight: .semibold, design: .monospaced))
+                            .foregroundStyle(.black)
+                        let clipRect = rect.insetBy(dx: 1, dy: 0).intersection(
+                            CGRect(x: CGFloat(placement.x), y: rect.minY, width: CGFloat(placement.width), height: rect.height)
+                        )
+                        if !clipRect.isNull && clipRect.width > 0 {
+                            var labelContext = context
+                            labelContext.clip(to: Path(clipRect))
+                            labelContext.draw(text, at: CGPoint(x: CGFloat(placement.x), y: rect.midY), anchor: .leading)
+                        }
+                    }
+                }
             }
             if projection.overflow > 0, let fraction = projection.overflowFraction {
                 let busy = projection.window.start.addingTimeInterval(fraction * projection.window.duration)
@@ -439,7 +628,13 @@ private struct TimelineLaneCanvas: View {
             }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(projection.laneCount) event rows. " + projection.visibleEvents.map(\.title).joined(separator: ", "))
+        .accessibilityLabel(accessibilitySummary)
+
+        if let openModes {
+            canvas.accessibilityAction(named: Text("Change mode"), openModes)
+        } else {
+            canvas
+        }
     }
 }
 

@@ -15,6 +15,7 @@ final class PhoneFocusSync: NSObject, WCSessionDelegate {
     #endif
     private let calendarReader = CalendarReader()
     private var calendarChanges: CalendarChangeObservation?
+    private var locationChanges: WeatherLocationChangeObservation?
     private let logger = Logger(subsystem: "com.mikeyacobian.modecal", category: "FocusSync")
 
     func start() {
@@ -24,10 +25,19 @@ final class PhoneFocusSync: NSObject, WCSessionDelegate {
                 Task { @MainActor in self?.refreshCalendarData() }
             }
         }
+        if locationChanges == nil {
+            locationChanges = WeatherLocationChangeObservation { [weak self] in
+                Task { @MainActor in self?.activateSession() }
+            }
+        }
         if SharedSettings.loadSchedulePayload() == nil {
             SharedSettings.applySchedulePayload(ScheduleSyncPayload(schedule: .default))
         }
         DeviceLocationMonitor.phone.start()
+        activateSession()
+    }
+
+    private func activateSession() {
         guard WCSession.isSupported() else {
             status = "Watch connectivity is unavailable"
             return
@@ -39,10 +49,7 @@ final class PhoneFocusSync: NSObject, WCSessionDelegate {
 
     private func refreshCalendarData() {
         let reader = calendarReader
-        var selection = SharedSettings.load()
-        selection.demoEnabled = false
-        selection.defaultRouting = nil
-        selection.appliedFocus = nil
+        let selection = SharedSettings.load().persisted()
         applySelection(selection, calendars: reader.calendars(selection: selection),
                        events: reader.snapshot(at: .now, selection: selection).events)
         NotificationCenter.default.post(name: Self.didChange, object: nil)
@@ -50,19 +57,18 @@ final class PhoneFocusSync: NSObject, WCSessionDelegate {
 
     /// Used by the real SetFocusFilterIntent and the labeled Debug hook.
     func apply(_ selection: FocusCalendarSet?) async {
-        let payload = FocusSyncPayload(selection: selection)
+        let updatedAt = SyncClock.nextTimestamp(after: SharedSettings.focusPayload?.updatedAt)
+        let payload = FocusSyncPayload(selection: selection, updatedAt: updatedAt)
         SharedSettings.applyFocusPayload(payload)
         self.filter = payload.selection
         SharedSettings.reloadWidgets()
         // Filter activation may occur while the phone app is closed. Refresh the real
         // EventKit catalog/snapshot here so newly selected accounts also reach Watch.
         let reader = calendarReader
-        var defaults = SharedSettings.load()
-        defaults.demoEnabled = false
-        defaults.defaultRouting = nil
-        defaults.appliedFocus = nil
+        let defaults = SharedSettings.load().persisted()
         applySelection(defaults, calendars: reader.calendars(selection: defaults),
-                       events: reader.snapshot(at: .now, selection: defaults).events)
+                       events: reader.snapshot(at: .now, selection: defaults).events,
+                       flushImmediately: false)
         NotificationCenter.default.post(name: Self.didChange, object: nil)
         status = "Queued for watch"
         start()
@@ -79,14 +85,19 @@ final class PhoneFocusSync: NSObject, WCSessionDelegate {
         #if DEBUG
         guard !isDebugPreview else { return }
         #endif
-        if selection == nil || SharedSettings.focusPayload == nil || self.filter != selection {
+        let current = SharedSettings.focusPayload
+        if FocusSyncPayload.shouldApplyReconciliation(current: current, incoming: selection) {
             await apply(selection)
-        } else { start() }
+        } else {
+            self.filter = current?.selection
+            start()
+        }
     }
 
     func applySchedule(_ schedule: ScheduleRule) async {
         guard schedule.isValid else { return }
-        SharedSettings.applySchedulePayload(ScheduleSyncPayload(schedule: schedule))
+        let updatedAt = SyncClock.nextTimestamp(after: SharedSettings.loadSchedulePayload()?.updatedAt)
+        SharedSettings.applySchedulePayload(ScheduleSyncPayload(schedule: schedule, updatedAt: updatedAt))
         self.schedule = SharedSettings.schedule
         status = "Schedule queued for watch"
         start()
@@ -97,15 +108,23 @@ final class PhoneFocusSync: NSObject, WCSessionDelegate {
         flush()
     }
 
-    func applySelection(_ selection: CalendarSelection, calendars: [CalendarDescriptor], events: [CalendarEvent]) {
+    func applySelection(_ selection: CalendarSelection, calendars: [CalendarDescriptor], events: [CalendarEvent],
+                        flushImmediately: Bool = true) {
+        let persisted = selection.persisted()
         let previous = SharedSettings.loadSelectionPayload()
-        if previous?.selection != selection || previous?.calendars != calendars {
-            SharedSettings.applySelectionPayload(SelectionSyncPayload(selection: selection, calendars: calendars))
+        if previous?.selection != persisted || previous?.calendars != calendars {
+            let updatedAt = SyncClock.nextTimestamp(after: previous?.updatedAt)
+            SharedSettings.applySelectionPayload(SelectionSyncPayload(selection: persisted,
+                                                                      calendars: calendars,
+                                                                      updatedAt: updatedAt))
         }
-        SharedSettings.eventSnapshot = EventSnapshotPayload.compact(at: .now, events: events, isDemo: selection.demoEnabled)
+        var snapshot = EventSnapshotPayload.compact(at: .now, events: events, isDemo: selection.demoEnabled)
+        snapshot.updatedAt = SyncClock.nextTimestamp(after: SharedSettings.eventSnapshot?.updatedAt, now: snapshot.updatedAt)
+        SharedSettings.eventSnapshot = snapshot
         SharedSettings.reloadWidgets()
-        start()
-        flush()
+        if flushImmediately {
+            activateSession()
+        }
     }
 
     private func receive(selectionData: Data?, defaultLocation: Data?, phoneLocation: Data?, watchLocation: Data?) {
@@ -167,6 +186,12 @@ final class PhoneFocusSync: NSObject, WCSessionDelegate {
     nonisolated func session(_ session: WCSession, activationDidCompleteWith activationState: WCSessionActivationState,
                              error: (any Error)?) {
         let message = error?.localizedDescription
+        guard activationState == .activated else {
+            Task { @MainActor in
+                if let message { status = "Queued · \(message)" }
+            }
+            return
+        }
         let selection = session.receivedApplicationContext[SelectionSyncPayload.contextKey] as? Data
         let defaultLocation = session.receivedApplicationContext[WeatherLocation.defaultContextKey] as? Data
         let phoneLocation = session.receivedApplicationContext[WeatherLocation.phoneContextKey] as? Data

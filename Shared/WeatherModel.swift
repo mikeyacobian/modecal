@@ -112,6 +112,7 @@ struct WeatherLocation: Codable, Equatable, Sendable {
     static let phoneContextKey = "modecal.phoneLocation.v1"
     static let watchContextKey = "modecal.watchLocation.v1"
     static let didChange = Notification.Name("ModeCal.weatherLocationChanged")
+    static let isRemoteKey = "modecal.weatherLocation.isRemote"
 
     var latitude: Double
     var longitude: Double

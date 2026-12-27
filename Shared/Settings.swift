@@ -64,10 +64,7 @@ enum SharedSettings {
     }
 
     static func save(_ selection: CalendarSelection, defaults: UserDefaults? = UserDefaults(suiteName: appGroup)) {
-        var saved = selection
-        saved.demoEnabled = false
-        saved.defaultRouting = nil
-        saved.appliedFocus = nil
+        let saved = selection.persisted()
         guard let data = try? JSONEncoder().encode(saved) else { return }
         defaults?.set(data, forKey: key)
         reloadWidgets()
@@ -257,17 +254,19 @@ extension SharedSettings {
     }
 
     static func loadSelectionPayload(defaults: UserDefaults? = UserDefaults(suiteName: appGroup)) -> SelectionSyncPayload? {
-        guard let data = defaults?.data(forKey: SelectionSyncPayload.contextKey) else { return nil }
-        return try? JSONDecoder().decode(SelectionSyncPayload.self, from: data)
+        guard let data = defaults?.data(forKey: SelectionSyncPayload.contextKey),
+              let payload = try? JSONDecoder().decode(SelectionSyncPayload.self, from: data) else { return nil }
+        return payload.normalized()
     }
 
     @discardableResult
     static func applySelectionPayload(_ payload: SelectionSyncPayload,
                                       defaults: UserDefaults? = UserDefaults(suiteName: appGroup)) -> Bool {
-        guard loadSelectionPayload(defaults: defaults).map({ $0.updatedAt < payload.updatedAt }) ?? true,
-              let data = try? JSONEncoder().encode(payload) else { return false }
+        let sanitized = payload.normalized()
+        guard loadSelectionPayload(defaults: defaults).map({ $0.updatedAt < sanitized.updatedAt }) ?? true,
+              let data = try? JSONEncoder().encode(sanitized) else { return false }
         defaults?.set(data, forKey: SelectionSyncPayload.contextKey)
-        save(payload.selection, defaults: defaults)
+        save(sanitized.selection, defaults: defaults)
         return true
     }
 
@@ -303,13 +302,15 @@ extension SharedSettings {
 
     @discardableResult
     static func applyDefaultLocation(_ location: WeatherLocation,
-                                     defaults: UserDefaults? = UserDefaults(suiteName: appGroup)) -> Bool {
+                                     defaults: UserDefaults? = UserDefaults(suiteName: appGroup),
+                                     isRemote: Bool = false) -> Bool {
         guard location.isValid,
               loadDefaultLocation(defaults: defaults).updatedAt < location.updatedAt ||
               loadStoredDefault(defaults: defaults) == nil,
               let data = try? JSONEncoder().encode(location) else { return false }
         defaults?.set(data, forKey: WeatherLocation.defaultContextKey)
-        NotificationCenter.default.post(name: WeatherLocation.didChange, object: nil)
+        NotificationCenter.default.post(name: WeatherLocation.didChange, object: nil,
+                                        userInfo: [WeatherLocation.isRemoteKey: isRemote])
         return true
     }
 
@@ -328,24 +329,30 @@ extension SharedSettings {
 
     @discardableResult
     static func applyPhoneLocation(_ location: WeatherLocation,
-                                   defaults: UserDefaults? = UserDefaults(suiteName: appGroup)) -> Bool {
-        applyDeviceLocation(location, key: WeatherLocation.phoneContextKey, defaults: defaults)
+                                   defaults: UserDefaults? = UserDefaults(suiteName: appGroup),
+                                   isRemote: Bool = false) -> Bool {
+        applyDeviceLocation(location, key: WeatherLocation.phoneContextKey, defaults: defaults, isRemote: isRemote)
     }
 
     @discardableResult
     static func applyWatchLocation(_ location: WeatherLocation,
-                                   defaults: UserDefaults? = UserDefaults(suiteName: appGroup)) -> Bool {
-        applyDeviceLocation(location, key: WeatherLocation.watchContextKey, defaults: defaults)
+                                   defaults: UserDefaults? = UserDefaults(suiteName: appGroup),
+                                   isRemote: Bool = false) -> Bool {
+        applyDeviceLocation(location, key: WeatherLocation.watchContextKey, defaults: defaults, isRemote: isRemote)
     }
 
     static func clearPhoneLocation(defaults: UserDefaults? = UserDefaults(suiteName: appGroup)) {
+        guard defaults?.object(forKey: WeatherLocation.phoneContextKey) != nil else { return }
         defaults?.removeObject(forKey: WeatherLocation.phoneContextKey)
-        NotificationCenter.default.post(name: WeatherLocation.didChange, object: nil)
+        NotificationCenter.default.post(name: WeatherLocation.didChange, object: nil,
+                                        userInfo: [WeatherLocation.isRemoteKey: false])
     }
 
     static func clearWatchLocation(defaults: UserDefaults? = UserDefaults(suiteName: appGroup)) {
+        guard defaults?.object(forKey: WeatherLocation.watchContextKey) != nil else { return }
         defaults?.removeObject(forKey: WeatherLocation.watchContextKey)
-        NotificationCenter.default.post(name: WeatherLocation.didChange, object: nil)
+        NotificationCenter.default.post(name: WeatherLocation.didChange, object: nil,
+                                        userInfo: [WeatherLocation.isRemoteKey: false])
     }
 
     private static func loadDeviceLocation(key: String, defaults: UserDefaults?) -> WeatherLocation? {
@@ -358,12 +365,13 @@ extension SharedSettings {
 
     @discardableResult
     private static func applyDeviceLocation(_ location: WeatherLocation, key: String,
-                                            defaults: UserDefaults?) -> Bool {
+                                            defaults: UserDefaults?, isRemote: Bool) -> Bool {
         guard location.isValid,
               loadDeviceLocation(key: key, defaults: defaults).map({ $0.updatedAt < location.updatedAt }) ?? true,
               let data = try? JSONEncoder().encode(location) else { return false }
         defaults?.set(data, forKey: key)
-        NotificationCenter.default.post(name: WeatherLocation.didChange, object: nil)
+        NotificationCenter.default.post(name: WeatherLocation.didChange, object: nil,
+                                        userInfo: [WeatherLocation.isRemoteKey: isRemote])
         return true
     }
 
@@ -378,14 +386,28 @@ extension SharedSettings {
     }
 
     @discardableResult
-    static func applyWeatherLocations(defaultData: Data?, phoneData: Data?, watchData: Data?) -> Bool {
+    static func applyWeatherLocations(defaultData: Data?, phoneData: Data?, watchData: Data?,
+                                      defaults: UserDefaults? = UserDefaults(suiteName: appGroup)) -> Bool {
         var changed = false
         if let defaultData, let location = try? JSONDecoder().decode(WeatherLocation.self, from: defaultData),
-           applyDefaultLocation(location) { changed = true }
+           applyDefaultLocation(location, defaults: defaults, isRemote: true) { changed = true }
         if let phoneData, let location = try? JSONDecoder().decode(WeatherLocation.self, from: phoneData),
-           applyPhoneLocation(location) { changed = true }
+           applyPhoneLocation(location, defaults: defaults, isRemote: true) { changed = true }
         if let watchData, let location = try? JSONDecoder().decode(WeatherLocation.self, from: watchData),
-           applyWatchLocation(location) { changed = true }
+           applyWatchLocation(location, defaults: defaults, isRemote: true) { changed = true }
         return changed
     }
+}
+
+/// Observes local weather-location updates (GPS fixes or user default changes)
+/// while ignoring updates applied from remote WatchConnectivity payloads.
+final class WeatherLocationChangeObservation: @unchecked Sendable {
+    private let token: NSObjectProtocol
+    init(onLocalChange: @escaping @Sendable () -> Void) {
+        token = NotificationCenter.default.addObserver(forName: WeatherLocation.didChange, object: nil, queue: nil) { notification in
+            if (notification.userInfo?[WeatherLocation.isRemoteKey] as? Bool) == true { return }
+            onLocalChange()
+        }
+    }
+    deinit { NotificationCenter.default.removeObserver(token) }
 }
