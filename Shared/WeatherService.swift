@@ -31,12 +31,46 @@ struct WeatherAttributionInfo: Codable, Equatable, Sendable {
     var legalPageURL: URL
     var combinedMarkLightURL: URL
     var combinedMarkDarkURL: URL
+    var combinedMarkLightData: Data? = nil
+    var combinedMarkDarkData: Data? = nil
     static let legalFallback = URL(string: "https://weatherkit.apple.com/legal-attribution.html")!
+    static let maxCachedMarkBytes = 64 * 1024
+
+    func markData(forDarkScheme: Bool) -> Data? {
+        forDarkScheme ? combinedMarkDarkData : combinedMarkLightData
+    }
+
+    static func fetchMarkData(from url: URL, session: URLSession? = nil) async -> Data? {
+        if url.isFileURL {
+            guard let data = try? Data(contentsOf: url),
+                  !data.isEmpty, data.count <= maxCachedMarkBytes else { return nil }
+            return data
+        }
+        let activeSession: URLSession
+        let ownsSession: Bool
+        if let session {
+            activeSession = session
+            ownsSession = false
+        } else {
+            let configuration = URLSessionConfiguration.ephemeral
+            configuration.timeoutIntervalForRequest = 3
+            configuration.timeoutIntervalForResource = 4
+            configuration.waitsForConnectivity = false
+            activeSession = URLSession(configuration: configuration)
+            ownsSession = true
+        }
+        defer { if ownsSession { activeSession.invalidateAndCancel() } }
+        guard let (data, response) = try? await activeSession.data(from: url),
+              (response as? HTTPURLResponse)?.statusCode == 200,
+              !data.isEmpty, data.count <= maxCachedMarkBytes else { return nil }
+        return data
+    }
 }
 
 enum WeatherKitAvailability {
     /// 401 / not-authorized means the capability is not live yet; use Open-Meteo until it is.
     static func shouldFallback(toOpenMeteo error: Error) -> Bool {
+        if error is CancellationError { return false }
         let ns = error as NSError
         if ns.code == 401 { return true }
         if let urlError = error as? URLError, urlError.code == .userAuthenticationRequired { return true }
@@ -142,7 +176,11 @@ struct FallbackWeatherSource: WeatherSource {
     func forecast(at date: Date, location: WeatherLocation) async throws -> WeatherSourcePayload {
         do {
             return try await primary.forecast(at: date, location: location)
+        } catch is CancellationError {
+            throw CancellationError()
         } catch {
+            guard WeatherKitAvailability.shouldFallback(toOpenMeteo: error) else { throw error }
+            try Task.checkCancellation()
             var payload = try await fallback.forecast(at: date, location: location)
             payload.primaryError = WeatherKitAvailability.describe(error)
             return payload
@@ -170,10 +208,18 @@ struct WeatherKitSource: WeatherSource {
                 symbolName: hour.symbolName)
         }
         let attribution = try? await WeatherService.shared.attribution
-        let info = attribution.map {
-            WeatherAttributionInfo(legalPageURL: $0.legalPageURL,
-                                   combinedMarkLightURL: $0.combinedMarkLightURL,
-                                   combinedMarkDarkURL: $0.combinedMarkDarkURL)
+        let info: WeatherAttributionInfo?
+        if let attribution {
+            async let darkData = WeatherAttributionInfo.fetchMarkData(from: attribution.combinedMarkDarkURL)
+            async let lightData = WeatherAttributionInfo.fetchMarkData(from: attribution.combinedMarkLightURL)
+            info = WeatherAttributionInfo(
+                legalPageURL: attribution.legalPageURL,
+                combinedMarkLightURL: attribution.combinedMarkLightURL,
+                combinedMarkDarkURL: attribution.combinedMarkDarkURL,
+                combinedMarkLightData: await lightData,
+                combinedMarkDarkData: await darkData)
+        } else {
+            info = nil
         }
         return WeatherSourcePayload(forecast: WeatherForecast(fetchedAt: date, hours: Array(hours)),
                                     provider: .weatherKit, attribution: info)
@@ -273,14 +319,26 @@ actor WeatherRepository {
         if samePlace, lastAttemptProvider != nil, date.timeIntervalSince(lastAttempt) < 30 * 60 {
             return available(at: date, now: now)
         }
+        let previousAttempt = defaults?.object(forKey: attemptKey) as? Date
+        let previousAttemptLocation = defaults?.string(forKey: attemptLocationKey)
         defaults?.set(date, forKey: attemptKey)
         defaults?.set(placeKey, forKey: attemptLocationKey)
         do {
             let payload = try await source.forecast(at: date, location: place.location)
             guard covers(payload.forecast, date: date) else { return available(at: date, now: now) }
+            var attribution = payload.attribution
+            if let existing = cached()?.attribution, var incoming = attribution {
+                if incoming.combinedMarkDarkData == nil, incoming.combinedMarkDarkURL == existing.combinedMarkDarkURL {
+                    incoming.combinedMarkDarkData = existing.combinedMarkDarkData
+                }
+                if incoming.combinedMarkLightData == nil, incoming.combinedMarkLightURL == existing.combinedMarkLightURL {
+                    incoming.combinedMarkLightData = existing.combinedMarkLightData
+                }
+                attribution = incoming
+            }
             let cache = WeatherCache(forecast: payload.forecast, latitude: place.location.latitude,
                                      longitude: place.location.longitude, provider: payload.provider,
-                                     attribution: payload.attribution)
+                                     attribution: attribution)
             if let data = try? JSONEncoder().encode(cache) {
                 defaults?.set(data, forKey: "weather.forecast.v1")
             }
@@ -291,8 +349,14 @@ actor WeatherRepository {
                 defaults?.removeObject(forKey: "weather.lastError.v1")
             }
             return WeatherResult(forecast: payload.forecast, origin: .live, place: place,
-                                 provider: payload.provider, attribution: payload.attribution,
+                                 provider: payload.provider, attribution: attribution,
                                  primaryError: payload.primaryError)
+        } catch is CancellationError {
+            if let previousAttempt { defaults?.set(previousAttempt, forKey: attemptKey) }
+            else { defaults?.removeObject(forKey: attemptKey) }
+            if let previousAttemptLocation { defaults?.set(previousAttemptLocation, forKey: attemptLocationKey) }
+            else { defaults?.removeObject(forKey: attemptLocationKey) }
+            return available(at: date, now: now)
         } catch {
             defaults?.set("failed", forKey: "weather.attempt.provider.v4")
             defaults?.set(WeatherKitAvailability.describe(error), forKey: "weather.lastError.v1")

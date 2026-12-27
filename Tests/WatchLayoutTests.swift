@@ -173,7 +173,7 @@ struct WatchLayoutTests {
                                           count: bitmap.pixelsWide * bitmap.samplesPerPixel))
             }
         }
-        for provider in [WeatherProvider.sample, .weatherKit] {
+        for provider in [WeatherProvider.sample, .weatherKit, .openMeteo] {
             let fallbackWithHeader = compactFallbackPixels(showsHeader: true, provider: provider)
             let fallbackWithoutHeader = compactFallbackPixels(showsHeader: false, provider: provider)
             check(fallbackWithHeader.count == fallbackWithoutHeader.count
@@ -184,6 +184,69 @@ struct WatchLayoutTests {
         let attributedFallback = compactFallbackPixels(showsHeader: true, provider: .weatherKit)
         check(zip(sampleFallback, attributedFallback).filter { abs(Int($0.0) - Int($0.1)) > 1 }.count > 20,
               "Compact WeatherKit union fallback retains visible Apple Weather attribution")
+        let openMeteoFallback = compactFallbackPixels(showsHeader: true, provider: .openMeteo)
+        check(zip(sampleFallback, openMeteoFallback).filter { abs(Int($0.0) - Int($0.1)) > 1 }.count > 20,
+              "Compact Open-Meteo union fallback retains visible Open-Meteo attribution")
+
+        for provider in [WeatherProvider.weatherKit, .openMeteo] {
+            var compactFrames: [String: CGRect] = [:]
+            let compactAttributed = CalendarTimelineView(
+                projection: fallbackProjection, compact: true, showsModeHeader: true,
+                weather: DemoWeather.forecast(at: monday), weatherProvider: provider)
+                .coordinateSpace(name: "timeline-test")
+                .onPreferenceChange(TimelineTextFrames.self) { compactFrames = $0 }
+                .frame(width: 195, height: 64)
+                .background(Color.black)
+                .environment(\.colorScheme, .dark)
+            let compactHost = NSHostingView(rootView: compactAttributed)
+            let compactWindow = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 195, height: 64),
+                                         styleMask: [], backing: .buffered, defer: false)
+            compactWindow.contentView = compactHost
+            compactHost.layoutSubtreeIfNeeded()
+            RunLoop.main.run(until: Date().addingTimeInterval(0.03))
+            compactHost.layoutSubtreeIfNeeded()
+            check(compactFrames["compact-plot"] != nil && compactFrames["weather-attribution"] != nil,
+                  "Compact \(provider) layout exposes plot and attribution footer frames")
+            if let plotFrame = compactFrames["compact-plot"], let attrFrame = compactFrames["weather-attribution"] {
+                check(attrFrame.minY >= plotFrame.maxY - 0.5 && !plotFrame.insetBy(dx: 0, dy: 0.5).intersects(attrFrame),
+                      "Compact \(provider) attribution footer sits below the plot without overlapping bottom-right events")
+            }
+            compactWindow.contentView = nil
+        }
+
+        let markRep = NSBitmapImageRep(
+            bitmapDataPlanes: nil, pixelsWide: 20, pixelsHigh: 8,
+            bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+            colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+        let solidWhite = NSColor(deviceRed: 1, green: 1, blue: 1, alpha: 1)
+        for y in 0..<8 {
+            for x in 0..<20 {
+                markRep.setColor(solidWhite, atX: x, y: y)
+            }
+        }
+        let markPNG = markRep.representation(using: .png, properties: [:])!
+        let cachedAttribution = WeatherAttributionInfo(
+            legalPageURL: WeatherAttributionInfo.legalFallback,
+            combinedMarkLightURL: URL(string: "https://example.com/light.png")!,
+            combinedMarkDarkURL: URL(string: "https://example.com/dark.png")!,
+            combinedMarkDarkData: markPNG)
+        let markView = WeatherAttributionMark(provider: .weatherKit, attribution: cachedAttribution, height: 8)
+            .frame(width: 40, height: 10)
+            .background(Color.black)
+            .environment(\.colorScheme, .dark)
+        let markRenderer = ImageRenderer(content: markView)
+        markRenderer.scale = 2
+        let markBitmap = NSBitmapImageRep(cgImage: markRenderer.cgImage!)
+        var litMarkPixels = 0
+        for y in 0..<markBitmap.pixelsHigh {
+            for x in 0..<markBitmap.pixelsWide {
+                let pixel = markBitmap.colorAt(x: x, y: y)!.usingColorSpace(.deviceRGB)!
+                if pixel.redComponent > 0.9 && pixel.greenComponent > 0.9 && pixel.blueComponent > 0.9 {
+                    litMarkPixels += 1
+                }
+            }
+        }
+        check(litMarkPixels > 50, "WeatherAttributionMark renders cached dark mark PNG synchronously without AsyncImage")
 
         for compact in [false, true] {
             func render(dim: Bool, privacy: Bool) -> NSBitmapImageRep {

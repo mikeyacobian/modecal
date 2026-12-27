@@ -52,6 +52,15 @@ enum Agenda {
         return visible.first { $0.start > date } ?? visible.first
     }
 
+    /// An explicit deep-link ID only wins while that event is still present in
+    /// the visible agenda; once ended or filtered out, fall back to live landing.
+    static func resolvedLandingID(requested: String?, in visible: [CalendarEvent], at date: Date) -> String? {
+        if let requested, visible.contains(where: { $0.id == requested }) {
+            return requested
+        }
+        return landing(in: visible, at: date)?.id
+    }
+
     /// One section per remaining day. An event that started earlier still appears under Today.
     static func sections(at date: Date, in events: [CalendarEvent],
                          calendar: Calendar = .current) -> [Section] {
@@ -108,6 +117,28 @@ enum Agenda {
         formatter.timeZone = calendar.timeZone
         formatter.dateFormat = period ? "h:mm a" : "h:mm"
         return formatter.string(from: date)
+    }
+}
+
+/// Decides when the Watch agenda should programmatically scroll to a target row.
+/// Scrolls once on initial load and on explicit navigation requests (such as widget
+/// deep links), never yanking scroll position on back-navigation or minute rollovers.
+struct AgendaScrollPolicy: Equatable, Sendable {
+    private(set) var hasPerformedInitialScroll = false
+    private(set) var lastHandledRequest: Int = 0
+
+    mutating func targetToScroll(targetID: String?, requestID: Int) -> String? {
+        guard let targetID else { return nil }
+        if requestID != lastHandledRequest {
+            lastHandledRequest = requestID
+            hasPerformedInitialScroll = true
+            return targetID
+        }
+        if !hasPerformedInitialScroll {
+            hasPerformedInitialScroll = true
+            return targetID
+        }
+        return nil
     }
 }
 

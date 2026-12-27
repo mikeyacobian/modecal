@@ -17,6 +17,7 @@ final class CalendarController {
     var weatherPlace = WeatherLocationResolver.resolve(watch: nil, phone: nil, fallback: .boston)
     var calendars: [CalendarDescriptor] = []
     var events: [CalendarEvent] = []
+    var accessState: CalendarAccessState = .notDetermined
     var hasAccess = false
     var isDemo = false
     var isRequesting = false
@@ -27,7 +28,9 @@ final class CalendarController {
         display = SharedSettings.loadDisplay()
         focus = SharedSettings.focusGroup
         schedule = SharedSettings.schedule
-        hasAccess = reader.hasFullAccess
+        accessState = reader.accessState
+        hasAccess = accessState == .authorized
+        if hasAccess { errorMessage = nil }
         calendars = reader.calendars(selection: selection)
         if let filter = selection.appliedFocus {
             calendars += filter.calendars.filter { item in !calendars.contains { $0.id == item.id } }
@@ -39,6 +42,7 @@ final class CalendarController {
     }
 
     func requestAccess() async {
+        guard !isRequesting else { return }
         isRequesting = true
         defer { isRequesting = false }
         do {
@@ -93,10 +97,9 @@ final class CalendarController {
     }
 
     private func save() {
-        var payload = SelectionSyncPayload(selection: selection, calendars: calendars)
-        if let previous = SharedSettings.loadSelectionPayload(), previous.updatedAt >= payload.updatedAt {
-            payload.updatedAt = previous.updatedAt.addingTimeInterval(0.001)
-        }
+        let persisted = selection.persisted()
+        let updatedAt = SyncClock.nextTimestamp(after: SharedSettings.loadSelectionPayload()?.updatedAt)
+        let payload = SelectionSyncPayload(selection: persisted, calendars: calendars, updatedAt: updatedAt)
         SharedSettings.applySelectionPayload(payload)
         WatchFocusSync.shared.flush()
         refresh()

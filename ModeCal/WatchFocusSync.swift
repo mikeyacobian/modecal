@@ -4,6 +4,17 @@ import WatchKit
 import WidgetKit
 import OSLog
 
+/// KVO observer kept nonisolated so WatchConnectivity background-queue changes
+/// never trigger Swift 6 @MainActor closure-isolation assertions.
+private final class ContentPendingObservation: @unchecked Sendable {
+    private let observation: NSKeyValueObservation
+    init(onChange: @escaping @Sendable () -> Void) {
+        observation = WCSession.default.observe(\.hasContentPending, options: [.new]) { _, _ in
+            onChange()
+        }
+    }
+}
+
 @MainActor
 final class WatchFocusSync: NSObject, WCSessionDelegate {
     static let shared = WatchFocusSync()
@@ -11,18 +22,40 @@ final class WatchFocusSync: NSObject, WCSessionDelegate {
     private let logger = Logger(subsystem: "com.mikeyacobian.modecal.codex", category: "FocusSync")
     private var refreshTasks: [WKWatchConnectivityRefreshBackgroundTask] = []
     private var pendingFlush = false
+    private var contentPendingObservation: ContentPendingObservation?
+    private var locationChanges: WeatherLocationChangeObservation?
 
     func start() {
+        activateSession()
         DeviceLocationMonitor.watch.start()
+    }
+
+    private func activateSession() {
+        if locationChanges == nil {
+            locationChanges = WeatherLocationChangeObservation { [weak self] in
+                Task { @MainActor in self?.flush() }
+            }
+        }
         guard WCSession.isSupported() else { return }
         let session = WCSession.default
         session.delegate = self
-        session.activate()
+        if contentPendingObservation == nil {
+            contentPendingObservation = ContentPendingObservation { [weak self] in
+                Task { @MainActor in self?.finishBackgroundTasks() }
+            }
+        }
+        if session.activationState != .activated {
+            session.activate()
+        }
     }
 
     func handle(_ task: WKWatchConnectivityRefreshBackgroundTask) {
+        guard WCSession.isSupported() else {
+            task.setTaskCompletedWithSnapshot(false)
+            return
+        }
         refreshTasks.append(task)
-        start()
+        activateSession()
         finishBackgroundTasks()
     }
 
@@ -54,12 +87,12 @@ final class WatchFocusSync: NSObject, WCSessionDelegate {
         }
     }
 
-    /// Send the current Focus, schedule and membership context to iPhone.
+    /// Send the current Focus, schedule, membership and weather location context to iPhone.
     /// Application context replaces the previous dictionary, so every independently
-    /// versioned value is included. Last-write-wins is applied on arrival via updatedAt.
+    /// versioned value is included except the phone-owned EventSnapshotPayload fallback.
     func flush() {
         guard WCSession.isSupported() else { return }
-        start()
+        activateSession()
         let session = WCSession.default
         guard session.activationState == .activated else {
             pendingFlush = true
@@ -77,11 +110,6 @@ final class WatchFocusSync: NSObject, WCSessionDelegate {
             if let payload = SharedSettings.loadSelectionPayload() {
                 context[SelectionSyncPayload.contextKey] = try JSONEncoder().encode(payload)
             }
-            if let payload = SharedSettings.eventSnapshot {
-                let data = try JSONEncoder().encode(payload)
-                let mappingBytes = (context[SelectionSyncPayload.contextKey] as? Data)?.count ?? 0
-                if data.count + mappingBytes < 48_000 { context[EventSnapshotPayload.contextKey] = data }
-            }
             try SharedSettings.encodeWeatherLocations(into: &context)
             try session.updateApplicationContext(context)
             logger.notice("Submitted membership context to iPhone")
@@ -91,14 +119,28 @@ final class WatchFocusSync: NSObject, WCSessionDelegate {
         }
     }
 
-    private func finishBackgroundTasks() {
-        guard WCSession.default.activationState == .activated, !WCSession.default.hasContentPending else { return }
-        refreshTasks.forEach { $0.setTaskCompletedWithSnapshot(false) }
+    private func finishBackgroundTasks(force: Bool = false) {
+        guard !refreshTasks.isEmpty else { return }
+        if !force {
+            guard WCSession.isSupported(),
+                  WCSession.default.activationState == .activated,
+                  !WCSession.default.hasContentPending else { return }
+        }
+        let tasks = refreshTasks
         refreshTasks.removeAll()
+        tasks.forEach { $0.setTaskCompletedWithSnapshot(false) }
     }
 
     nonisolated func session(_ session: WCSession, activationDidCompleteWith activationState: WCSessionActivationState,
                              error: (any Error)?) {
+        if error != nil || activationState != .activated {
+            let message = error?.localizedDescription ?? "state=\(activationState.rawValue)"
+            Task { @MainActor in
+                logger.error("Watch connectivity activation failed: \(message, privacy: .public)")
+                finishBackgroundTasks(force: true)
+            }
+            return
+        }
         let data = session.receivedApplicationContext[FocusSyncPayload.contextKey] as? Data
         let schedule = session.receivedApplicationContext[ScheduleSyncPayload.contextKey] as? Data
         let selection = session.receivedApplicationContext[SelectionSyncPayload.contextKey] as? Data

@@ -38,6 +38,15 @@ struct FocusCalendarSet: Codable, Equatable, Sendable {
     }
 }
 
+enum SyncClock {
+    /// Ensure a locally authored update strictly advances past any previously
+    /// accepted timestamp, even when the paired device's clock is ahead.
+    static func nextTimestamp(after previous: Date?, now: Date = .now) -> Date {
+        guard let previous, previous >= now else { return now }
+        return previous.addingTimeInterval(0.001)
+    }
+}
+
 struct FocusSyncPayload: Codable, Equatable, Sendable {
     static let contextKey = "modecal.focus.v2"
     let selection: FocusCalendarSet?
@@ -46,6 +55,16 @@ struct FocusSyncPayload: Codable, Equatable, Sendable {
         self.selection = selection
         self.updatedAt = updatedAt
     }
+
+    /// Only mint and broadcast a new Focus payload when no payload has been
+    /// recorded yet or the resolved Focus selection actually changed.
+    /// Re-minting `nil` on every foreground would advance `updatedAt` and
+    /// wipe a manual Watch mode override.
+    static func shouldApplyReconciliation(current: FocusSyncPayload?, incoming: FocusCalendarSet?) -> Bool {
+        guard let current else { return true }
+        return current.selection != incoming
+    }
+
     private enum CodingKeys: String, CodingKey { case selection, updatedAt }
     init(from decoder: any Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
@@ -65,6 +84,16 @@ struct SelectionSyncPayload: Codable, Equatable, Sendable {
     let selection: CalendarSelection
     let calendars: [CalendarDescriptor]
     var updatedAt: Date = .now
+
+    init(selection: CalendarSelection, calendars: [CalendarDescriptor], updatedAt: Date = .now) {
+        self.selection = selection.persisted()
+        self.calendars = calendars
+        self.updatedAt = updatedAt
+    }
+
+    func normalized() -> SelectionSyncPayload {
+        SelectionSyncPayload(selection: selection.persisted(), calendars: calendars, updatedAt: updatedAt)
+    }
 }
 
 /// A bounded local WatchConnectivity fallback, valid only for this day and data mode.

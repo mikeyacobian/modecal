@@ -134,6 +134,16 @@ struct CalendarSelection: Codable, Equatable, Sendable {
         guard let id = event.calendarID else { return false }
         return contains(id, in: group)
     }
+
+    /// Returns a copy safe to persist or sync across devices, stripping transient
+    /// runtime routing, Focus state, and session-only demo flags.
+    func persisted() -> CalendarSelection {
+        var copy = self
+        copy.demoEnabled = false
+        copy.defaultRouting = nil
+        copy.appliedFocus = nil
+        return copy
+    }
 }
 
 /// The resolved calendar set used by timeline, agenda, landing and event deep links.
@@ -420,6 +430,11 @@ struct PlacedEvent: Identifiable, Sendable {
     var id: String { event.id }
 }
 
+struct EventBarLabelPlacement: Equatable, Sendable {
+    let x: Double
+    let width: Double
+}
+
 /// Foundation-only policy for the monospaced, single-line text inside an event bar.
 /// Width is the usable text area after padding and the current-time hand are excluded.
 enum EventBarLabel {
@@ -435,6 +450,37 @@ enum EventBarLabel {
         if capacity >= 5 { return String(title.prefix(capacity - 1)).trimmingCharacters(in: .whitespaces) + "…" }
         let initials = words.compactMap(\.first).prefix(min(3, capacity))
         return words.count > 1 ? String(initials).uppercased() : String(title.prefix(min(3, capacity))).uppercased()
+    }
+
+    /// Compute the visible label origin and available width for a bar spanning
+    /// `barLeft...barRight`, clamped to `visibleLeft...visibleRight` so long or
+    /// all-day events that started off-screen still draw their title inside the
+    /// visible viewport, while avoiding the optional current-time marker.
+    static func placement(barLeft: Double, barRight: Double,
+                          visibleLeft: Double, visibleRight: Double,
+                          markerX: Double?) -> EventBarLabelPlacement? {
+        guard barLeft.isFinite, barRight.isFinite, visibleLeft.isFinite, visibleRight.isFinite else { return nil }
+        let clampedLeft = max(barLeft, visibleLeft)
+        let clampedRight = min(barRight, visibleRight)
+        let visibleWidth = clampedRight - clampedLeft
+        guard visibleWidth.isFinite, visibleWidth > 2 else { return nil }
+        if let markerX, markerX.isFinite, markerX > clampedLeft && markerX < clampedRight {
+            let before = max(0, min(visibleWidth, markerX - 3 - clampedLeft))
+            let afterStart = max(0, min(visibleWidth, markerX + 4 - clampedLeft))
+            let after = max(0, visibleWidth - afterStart)
+            if before >= after {
+                let width = max(0, before - 2)
+                guard width > 0 else { return nil }
+                return EventBarLabelPlacement(x: clampedLeft + 1, width: width)
+            } else {
+                let width = max(0, after - 2)
+                guard width > 0 else { return nil }
+                return EventBarLabelPlacement(x: clampedLeft + afterStart + 1, width: width)
+            }
+        }
+        let width = max(0, visibleWidth - 2)
+        guard width > 0 else { return nil }
+        return EventBarLabelPlacement(x: clampedLeft + 1, width: width)
     }
 }
 
@@ -463,6 +509,88 @@ struct TimelineScrollWindow: Equatable {
     }
 
     mutating func returnToNow() { start = nil }
+}
+
+/// Coordinates programmatic `ScrollViewProxy.scrollTo` positioning with live
+/// offset observation so subpixel rounding, edge clamping, or deceleration
+/// races never permanently lock scroll observation or falsely exit live mode.
+struct TimelineScrollSyncState: Equatable, Sendable {
+    static let settleTolerancePoints: Double = 3
+    static let driftThresholdPoints: Double = 2
+    static let maxAnchorOffsetPoints: Double = 12
+    static let maxSettleWindow: TimeInterval = 0.6
+
+    private(set) var token: UInt64 = 0
+    private(set) var pendingTarget: Date?
+    private(set) var pendingDeadline: TimeInterval?
+    private(set) var liveAnchorStart: Date?
+
+    mutating func beginProgrammaticScroll(to target: Date, now: Date,
+                                          uptime: TimeInterval,
+                                          calendar: Calendar = .current) -> UInt64 {
+        let limits = TimelineScrollWindow.bounds(now: now, calendar: calendar)
+        token &+= 1
+        pendingTarget = min(limits.upperBound, max(limits.lowerBound, target))
+        pendingDeadline = uptime + Self.maxSettleWindow
+        liveAnchorStart = nil
+        return token
+    }
+
+    mutating func userInteractionBegan() {
+        pendingTarget = nil
+        pendingDeadline = nil
+    }
+
+    mutating func clearLiveAnchor() {
+        liveAnchorStart = nil
+    }
+
+    /// Finish a programmatic scroll once the scroll view settles or times out.
+    /// If the scroll view settled close to `liveStart` while following live time,
+    /// record that settled start as the live anchor so minor inset/rounding
+    /// offsets do not immediately kick the timeline out of live mode.
+    mutating func finishProgrammaticScroll(expectedToken: UInt64? = nil,
+                                           observedStart: Date? = nil,
+                                           liveStart: Date? = nil,
+                                           width: Double = 0,
+                                           isFollowingNow: Bool = false) {
+        if let expectedToken, expectedToken != token { return }
+        pendingTarget = nil
+        pendingDeadline = nil
+        if isFollowingNow, let observedStart, let liveStart, width.isFinite, width > 0 {
+            let maxAnchor = Self.maxAnchorOffsetPoints * TimelineScrollWindow.duration / width
+            if abs(observedStart.timeIntervalSince(liveStart)) <= maxAnchor {
+                liveAnchorStart = observedStart
+            }
+        }
+    }
+
+    /// Returns `true` if `observedStart` should be applied to browsing state, or
+    /// `false` if it is a transient pre-settle offset from an in-flight programmatic scroll.
+    mutating func shouldAccept(observedStart: Date, liveStart: Date, width: Double,
+                               uptime: TimeInterval, isFollowingNow: Bool) -> Bool {
+        guard width.isFinite, width > 0 else { return false }
+        guard let target = pendingTarget else { return true }
+        let tolerance = Self.settleTolerancePoints * TimelineScrollWindow.duration / width
+        if abs(observedStart.timeIntervalSince(target)) <= tolerance {
+            finishProgrammaticScroll(observedStart: observedStart, liveStart: liveStart,
+                                     width: width, isFollowingNow: isFollowingNow)
+            return true
+        }
+        if let deadline = pendingDeadline, uptime >= deadline {
+            finishProgrammaticScroll(observedStart: observedStart, liveStart: liveStart,
+                                     width: width, isFollowingNow: isFollowingNow)
+            return true
+        }
+        return false
+    }
+
+    func hasDriftedFromLive(observedStart: Date, liveStart: Date, width: Double) -> Bool {
+        guard width.isFinite, width > 0 else { return false }
+        let anchor = liveAnchorStart ?? liveStart
+        let threshold = Self.driftThresholdPoints * TimelineScrollWindow.duration / width
+        return abs(observedStart.timeIntervalSince(anchor)) > threshold
+    }
 }
 
 /// Precompute lane assignments only when calendar inputs change. Membership changes
@@ -746,5 +874,36 @@ enum DemoData {
 enum DemoLaunchPolicy {
     static func enabled(arguments: [String], debugSimulator: Bool) -> Bool {
         debugSimulator && arguments.contains("--demo-data")
+    }
+}
+
+enum CalendarAccessState: Equatable, Sendable {
+    case authorized
+    case notDetermined
+    case denied
+}
+
+/// Resolves what the Watch agenda empty state should explain when no events are shown.
+enum WatchCalendarEmptyState: Equatable, Sendable {
+    case needsAccess
+    case accessDenied
+    case noCalendars
+    case noSelectedCalendars
+    case noUpcomingEvents
+
+    static func resolve(isDemo: Bool, access: CalendarAccessState,
+                        hasCalendars: Bool, hasSelectedCalendars: Bool) -> Self {
+        if !isDemo {
+            switch access {
+            case .notDetermined:
+                return .needsAccess
+            case .denied:
+                return .accessDenied
+            case .authorized:
+                if !hasCalendars { return .noCalendars }
+                if !hasSelectedCalendars { return .noSelectedCalendars }
+            }
+        }
+        return .noUpcomingEvents
     }
 }

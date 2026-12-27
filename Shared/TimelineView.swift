@@ -3,6 +3,11 @@ import WidgetKit
 #if os(watchOS)
 import WatchKit
 #endif
+#if canImport(UIKit)
+import UIKit
+#elseif canImport(AppKit)
+import AppKit
+#endif
 
 /// Wrist-down preserves calendar content. Only luminance changes; placeholder
 /// redaction used by WidgetKit's loading/gallery state still works normally.
@@ -146,9 +151,23 @@ struct CalendarTimelineView: View {
         return (laneHeight, stride, labelSize)
     }
 
+    private var hasWeatherAttribution: Bool {
+        weatherProvider == .weatherKit || weatherProvider == .openMeteo
+    }
+
+    private var showsHeaderRow: Bool {
+        (showsModeHeader && !projection.displayName.isEmpty)
+            || projection.hiddenFamilyCount > 0
+            || (!compact && hasWeatherAttribution)
+    }
+
+    private var showsCompactAttributionFooter: Bool {
+        compact && !showsHeaderRow && hasWeatherAttribution && !isRedacted
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: compact ? 0 : 5) {
-            if (showsModeHeader && !projection.displayName.isEmpty) || projection.hiddenFamilyCount > 0 || (!compact && weatherProvider == .weatherKit) {
+            if showsHeaderRow {
                 HStack(spacing: 4) {
                     if showsModeHeader && !projection.displayName.isEmpty {
                         Text(projection.displayName)
@@ -156,8 +175,8 @@ struct CalendarTimelineView: View {
                             .lineLimit(1).minimumScaleFactor(0.8)
                     }
                     Spacer(minLength: 2)
-                    if weatherProvider == .weatherKit, !isRedacted {
-                        WeatherAttributionMark(attribution: weatherAttribution, height: 10)
+                    if hasWeatherAttribution, !isRedacted {
+                        WeatherAttributionMark(provider: weatherProvider, attribution: weatherAttribution, height: 10)
                     }
                     if projection.hiddenFamilyCount > 0 && !isRedacted {
                         HStack(spacing: 3) {
@@ -214,6 +233,16 @@ struct CalendarTimelineView: View {
             }
             .frame(height: compact ? nil : appPlotHeight)
             .frame(maxHeight: compact ? .infinity : nil)
+            .timelineFrame("compact-plot")
+            if showsCompactAttributionFooter {
+                HStack(spacing: 0) {
+                    Spacer(minLength: 0)
+                    WeatherAttributionMark(provider: weatherProvider, attribution: weatherAttribution, height: 8)
+                }
+                .padding(.top, 1)
+                .background(Color.black)
+                .timelineFrame("weather-attribution")
+            }
             if !compact {
                 HStack(spacing: 3) {
                     if isRedacted {
@@ -228,12 +257,6 @@ struct CalendarTimelineView: View {
                 .font(.system(size: compact ? 9 : 11, weight: .medium))
                 .foregroundStyle(.primary.opacity(0.8))
                 .fixedSize(horizontal: false, vertical: true)
-            }
-        }
-        .overlay(alignment: .bottomTrailing) {
-            if compact && projection.displayName.isEmpty && weatherProvider == .weatherKit && !isRedacted {
-                WeatherAttributionMark(attribution: weatherAttribution, height: 8)
-                    .background(Color.black)
             }
         }
         .accessibilityElement(children: .ignore)
@@ -411,24 +434,48 @@ struct WeatherAttributionLabel: View {
 }
 
 struct WeatherAttributionMark: View {
-    var attribution: WeatherAttributionInfo?
+    var provider: WeatherProvider = .weatherKit
+    var attribution: WeatherAttributionInfo? = nil
     var height: CGFloat = 8
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        let url = colorScheme == .dark ? attribution?.combinedMarkDarkURL : attribution?.combinedMarkLightURL
-        Group {
-            if let url {
-                AsyncImage(url: url) { image in
+        switch provider {
+        case .weatherKit:
+            Group {
+                if let image = cachedMarkImage {
                     image.resizable().scaledToFit()
-                } placeholder: {
-                    Text("Apple Weather").font(.system(size: height - 1)).foregroundStyle(.secondary)
+                } else {
+                    Text("Apple Weather")
+                        .font(.system(size: max(6, height - 1)))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
                 }
-            } else {
-                Text("Apple Weather").font(.system(size: height - 1)).foregroundStyle(.secondary)
             }
+            .frame(height: height)
+            .accessibilityLabel("Apple Weather")
+        case .openMeteo:
+            Text("Open-Meteo")
+                .font(.system(size: max(6, height - 1)))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .frame(height: height)
+                .accessibilityLabel("Weather by Open-Meteo")
+        case .sample:
+            EmptyView()
         }
-        .frame(height: height)
-        .accessibilityLabel("Apple Weather")
+    }
+
+    private var cachedMarkImage: Image? {
+        guard let data = attribution?.markData(forDarkScheme: colorScheme == .dark) else { return nil }
+        #if canImport(UIKit)
+        guard let image = UIImage(data: data) else { return nil }
+        return Image(uiImage: image)
+        #elseif canImport(AppKit)
+        guard let image = NSImage(data: data) else { return nil }
+        return Image(nsImage: image)
+        #else
+        return nil
+        #endif
     }
 }

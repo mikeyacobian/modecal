@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import AppIntents
 import EventKit
 import Observation
@@ -61,7 +62,9 @@ struct PhoneContentView: View {
                 weatherResult = await WeatherRepository.shared.refresh(at: .now)
             }
             .onChange(of: scenePhase) { _, phase in if phase == .active { modes.refresh() } }
-            .onReceive(NotificationCenter.default.publisher(for: PhoneFocusSync.didChange)) { _ in modes.refresh() }
+            .onReceive(NotificationCenter.default.publisher(for: PhoneFocusSync.didChange)) { _ in
+                modes.refresh(publishChanges: false)
+            }
         }
     }
 }
@@ -74,14 +77,14 @@ final class PhoneModesController {
     var hasAccess = false
     var requesting = false
     var message: String?
-    func refresh() {
+    func refresh(publishChanges: Bool = true) {
         selection = SharedSettings.runtimeSelection()
         // Edit existing memberships independently of the active Focus routing.
         selection.defaultRouting = nil
         selection.appliedFocus = nil
         hasAccess = reader.hasFullAccess
         calendars = reader.calendars(selection: selection)
-        publish()
+        if publishChanges { publish() }
     }
     private func publish() {
         if selection.demoEnabled { SharedSettings.save(selection); return }
@@ -128,7 +131,7 @@ struct PhoneModesView: View {
             if !controller.selection.demoEnabled && !controller.hasAccess { accessSection }
         }
         .navigationTitle("Modes")
-        .onAppear { controller.refresh() }
+        .onAppear { controller.refresh(publishChanges: false) }
     }
 
     private var accessSection: some View {
@@ -253,10 +256,9 @@ struct DefaultLocationView: View {
 
     private func save(_ location: WeatherLocation) {
         var next = location
-        next.updatedAt = .now
+        next.updatedAt = SyncClock.nextTimestamp(after: SharedSettings.loadDefaultLocation().updatedAt)
         if SharedSettings.applyDefaultLocation(next) {
             current = SharedSettings.loadDefaultLocation()
-            PhoneFocusSync.shared.start()
             SharedSettings.reloadWidgets()
             message = nil
         }
@@ -317,8 +319,14 @@ struct PhoneWeatherAttribution: View {
         switch provider {
         case .weatherKit:
             VStack(alignment: .leading, spacing: 4) {
-                let url = colorScheme == .dark ? attribution?.combinedMarkDarkURL : attribution?.combinedMarkLightURL
-                if let url {
+                if let data = attribution?.markData(forDarkScheme: colorScheme == .dark),
+                   let uiImage = UIImage(data: data) {
+                    Image(uiImage: uiImage)
+                        .resizable()
+                        .scaledToFit()
+                        .frame(height: 16)
+                        .accessibilityLabel("Apple Weather")
+                } else if let url = colorScheme == .dark ? attribution?.combinedMarkDarkURL : attribution?.combinedMarkLightURL {
                     AsyncImage(url: url) { image in
                         image.resizable().scaledToFit()
                     } placeholder: {

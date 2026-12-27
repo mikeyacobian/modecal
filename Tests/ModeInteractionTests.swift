@@ -195,6 +195,27 @@ struct ModeInteractionTests {
         check(cancelledResult.0, "The cancellation regression exercises an already-cancelled completion caller")
         check(cancelledResult.1 == ["haptic", "transition"] && cancelledResult.2,
               "Cancellation cannot skip or reorder successful-hold haptic and transition on the main thread")
+
+        // VoiceOver actions must sit outside .accessibilityElement(children: .ignore) so SwiftUI does not strip them.
+        if let ignoreRange = rowSource.range(of: ".accessibilityElement(children: .ignore)"),
+           let editRange = rowSource.range(of: ".accessibilityAction(named: Text(\"Edit calendars\"))") {
+            check(editRange.lowerBound > ignoreRange.upperBound,
+                  "ModePickerRow attaches Edit calendars accessibilityAction after accessibilityElement(children: .ignore)")
+        } else {
+            check(false, "ModePickerRow must expose both accessibilityElement(children: .ignore) and Edit calendars action")
+        }
+        let canvasSource = String(agendaSource.components(separatedBy: "private struct TimelineLaneCanvas: View {")[1]
+            .components(separatedBy: "struct AgendaRow: View {")[0])
+        if let canvasIgnore = canvasSource.range(of: ".accessibilityElement(children: .ignore)"),
+           let changeMode = canvasSource.range(of: ".accessibilityAction(named: Text(\"Change mode\"), openModes)") {
+            check(changeMode.lowerBound > canvasIgnore.upperBound,
+                  "TimelineLaneCanvas exposes Change mode accessibilityAction outside ignored children")
+        } else {
+            check(false, "TimelineLaneCanvas must expose a VoiceOver Change mode action wired to openModes")
+        }
+        check(agendaSource.contains("NativeScrollingTimeline(date: date, controller: controller, widget: widget, openModes: openModes)"),
+              "AgendaListView wires openModes into the main timeline for VoiceOver users even when no events exist")
+
         print("ModeInteractionTests: \(count) checks passed")
     }
 }
